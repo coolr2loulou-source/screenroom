@@ -317,6 +317,23 @@ body.frutiger{background:linear-gradient(180deg,#7fcdff 0%,#d6efff 38%,#e8fff2 1
 body.frutiger header{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 body.frutiger .card,body.frutiger .gcard,body.frutiger .ncard,body.frutiger .epc,body.frutiger .hero{border-color:rgba(255,255,255,.9);box-shadow:0 6px 18px rgba(31,140,200,.25),inset 0 1px 0 #fff}
 body.frutiger nav button.on{background:linear-gradient(180deg,#fff,#c9ecff)}
+/* v86: music player, progress bars */
+.prog{height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+#hdr-music{padding:6px 12px;font-size:18px;border-radius:999px;flex-shrink:0}
+@media (max-width:600px){#hdr-music{padding:6px 10px;font-size:16px}body.hasmusic #totop{bottom:calc(172px + env(safe-area-inset-bottom))}body.hasmusic main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
+@media (min-width:601px){body.hasmusic main{padding-bottom:90px}}
+#minip{position:fixed;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:6px 10px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#minip img{width:38px;height:38px;border-radius:6px;object-fit:cover;background:#222a39;flex:none}
+#minip .mt{flex:1;min-width:0;cursor:pointer}
+#minip .mt b,#minip .mt small,.mrow .mt b,.mrow .mt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#minip button{padding:4px 9px}
+@media (min-width:601px){#minip{left:12px;right:auto;width:min(380px,92vw);bottom:12px}}
+body.theater #minip{display:none}
+.mrow{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);border-radius:8px}
+.mrow img{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#222a39}
+.mrow .mt{flex:1;min-width:0}
+.mrow.on{background:rgba(255,122,69,.14)}
+.mrow button{padding:4px 10px}
 /* v84: tablet / wide landscape two-pane title page */
 @media (min-width:1000px) and (orientation:landscape){
   .watch{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,1fr);grid-auto-flow:row dense;column-gap:22px;align-items:start}
@@ -359,6 +376,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
     <div id="search-drop" class="search-dropdown"></div>
   </div>
   <button id="hdr-dice" title="Random surprise title">🎲</button>
+  <button id="hdr-music" title="Music">🎵</button>
 </header>
 <div id="tguard" aria-hidden="true"></div>
 <button id="texit" aria-label="Exit theater mode">✕</button>
@@ -371,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '85';
+const APP_VERSION = '86';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -696,7 +714,7 @@ async function loadProviders(type, id) {
     el.innerHTML = h ? `<div class="meta">Where to watch (${used})</div>${h}` : '';
   } catch (e) {}
 }
-const GAMES_LB = [['snake', '🐍 Snake'], ['pacman', '🟡 Pac-Man'], ['fnf', '🎤 Rhythm'], ['g2048', '🔢 2048'], ['memory', '🧠 Memory'], ['fight', '🥊 Fighter'], ['quiz', '🎬 Quiz'], ['hilo', '⬆ Higher/Lower'], ['emoji', '😀 Emoji'], ['tetris', '🟦 Tetris'], ['breakout', '🧱 Breakout'], ['fightrank', '🏅 Fighter rank']];
+const GAMES_LB = [['snake', '🐍 Snake'], ['pacman', '🟡 Pac-Man'], ['fnf', '🎤 Rhythm'], ['g2048', '🔢 2048'], ['memory', '🧠 Memory'], ['fight', '🥊 Fighter'], ['quiz', '🎬 Quiz'], ['hilo', '⬆ Higher/Lower'], ['emoji', '😀 Emoji'], ['tetris', '🟦 Tetris'], ['breakout', '🧱 Breakout'], ['fightrank', '🏅 Fighter rank'], ['blur', '🌫 Blur poster']];
 const getLB = () => { try { const o = JSON.parse(localStorage.getItem('lb') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
 function mergeLB(name, scores) {
   if (!name || !scores || typeof scores !== 'object') return;
@@ -794,6 +812,7 @@ function gamesView() {
       <div class="gcard"><div class="gi">😀</div><b>Emoji movies</b><div><button data-g="emoji" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">🟦</div><b>Tetris</b><div><button data-g="tetris" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">🧱</div><b>Breakout</b><div><button data-g="breakout" data-m="solo">Play</button></div></div>
+      <div class="gcard"><div class="gi">🌫</div><b>Blur poster</b><div><button data-g="blur" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">🥊</div><b>Fighter</b><div><button data-g="fight" data-m="solo">Play</button>${fr('fight')}</div></div>
     </div><div id="gstage"></div><div id="gboard" class="row"></div></div>`;
   renderBoard();
@@ -802,7 +821,7 @@ function gamesView() {
   const gsndLbl = () => { gsnd.textContent = gameSoundOn() ? '🔊 Sound on' : '🔇 Sound off'; };
   gsndLbl();
   gsnd.onclick = () => { try { localStorage.setItem('game_sound', gameSoundOn() ? '0' : '1'); } catch (e) {} gsndLbl(); };
-  const GN = { snake: '🐍 Snake', pong: '🏓 Pong', ttt: '❌⭕ Tic-Tac-Toe', pacman: '🟡 Pac-Man', c4: '🔴 Connect 4', fnf: '🎤 Rhythm', g2048: '🔢 2048', memory: '🧠 Memory', flappy: '🐤 Flappy', mines: '💣 Minesweeper', quiz: '🎬 Quiz', hilo: '⬆ Higher/Lower', wordle: '🔤 Daily word', emoji: '😀 Emoji', tetris: '🟦 Tetris', breakout: '🧱 Breakout', fight: '🥊 Fighter' };
+  const GN = { snake: '🐍 Snake', pong: '🏓 Pong', ttt: '❌⭕ Tic-Tac-Toe', pacman: '🟡 Pac-Man', c4: '🔴 Connect 4', fnf: '🎤 Rhythm', g2048: '🔢 2048', memory: '🧠 Memory', flappy: '🐤 Flappy', mines: '💣 Minesweeper', quiz: '🎬 Quiz', hilo: '⬆ Higher/Lower', wordle: '🔤 Daily word', emoji: '😀 Emoji', tetris: '🟦 Tetris', breakout: '🧱 Breakout', blur: '🌫 Blur poster', fight: '🥊 Fighter' };
   const glast = document.getElementById('glast'); let lg = null; try { lg = localStorage.getItem('last_game'); } catch (e) {}
   if (lg && GN[lg]) { glast.textContent = '▶ ' + GN[lg]; glast.onclick = () => { const bt = app.querySelector('[data-g="' + lg + '"]'); if (bt) bt.click(); }; } else glast.remove();
   app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
@@ -822,6 +841,7 @@ function gamesView() {
     else if (g === 'emoji') playEmoji();
     else if (g === 'tetris') playTetris();
     else if (g === 'breakout') playBreakout();
+    else if (g === 'blur') playBlur();
     else if (g === 'fight' && mode !== 'online') playFight();
     else if (mode === 'online') {
       const sid = Math.random().toString(36).slice(2, 8);
@@ -2865,7 +2885,7 @@ function applyPosterOverrides() {
   });
 }
 let pendingImport = null;
-const buildBackup = () => ({ app: 'screenroom', v: 1, key, profile: getUserProfile(), fav: lsGet('fav'), hist: lsGet('hist'), cw: getCW(), watched: getW(), lists: getLists(), posters: getPosters(), done: lsGet('done'), wtime: getWT(), myrate: getMR(), lb: getLB(), notes: lsObj('notes'), tags: lsObj('tags'), eprate: lsObj('eprate'), wlog: lsObj('wlog') });
+const buildBackup = () => ({ app: 'screenroom', v: 1, key, profile: getUserProfile(), fav: lsGet('fav'), hist: lsGet('hist'), cw: getCW(), watched: getW(), lists: getLists(), posters: getPosters(), done: lsGet('done'), wtime: getWT(), myrate: getMR(), lb: getLB(), notes: lsObj('notes'), tags: lsObj('tags'), eprate: lsObj('eprate'), wlog: lsObj('wlog'), playlists: lsObj('playlists') });
 async function homeExtras() {
   if (!key || tab !== 'all') return;
   const hero0 = app.querySelector('.hero');
@@ -2877,6 +2897,7 @@ async function homeExtras() {
   backupNudge();
   becauseInit(hero0, hh0);
   followInit(hero0, hh0);
+  pinsInit(hero0, hh0);
   if (hero0 && !document.getElementById('moods') && hh0.indexOf('moods') < 0) {
     const moods = [[35, '😂 Comedy'], [27, '😱 Horror'], [10749, '💘 Romance'], [878, '🚀 Sci-Fi'], [53, '🧠 Thriller'], [16, '🎨 Animation'], [28, '💥 Action']];
     (document.getElementById('newsrow') || hero0).insertAdjacentHTML('afterend', `<div class="pfbar" id="moods" style="flex-wrap:wrap;margin-top:14px"><span class="meta" style="align-self:center">Tonight I feel like:</span>${moods.map(([g, l]) => `<button data-g="${g}">${l}</button>`).join('')}</div>`);
@@ -4280,7 +4301,7 @@ function achHtml() {
     return '<div class="gcard" style="padding:12px;' + (ok ? 'border-color:var(--accent)' : 'opacity:.65') + '"><div class="gi">' + (ok ? a[1] : '\uD83D\uDD12') + '</div><b>' + esc(a[2]) + '</b><div class="meta" style="font-size:12px;margin:4px 0 0">' + esc(a[3]) + '</div>' + (ok ? '' : '<div class="meta" style="font-size:12px">' + cur + '/' + a[5] + '</div>') + '</div>';
   }).join('') + '</div></details>';
 }
-setInterval(() => { if (key && !document.hidden) checkAch(false); }, 30000);
+setInterval(() => { if (key && !document.hidden) { checkAch(false); xpCheck(); } }, 30000);
 
 // ----- v73: friends' presence in the party bar, auto-sync between devices -----
 let presN = 0;
@@ -4406,7 +4427,7 @@ function mergeLibrary(d) {
   if (d.myrate && typeof d.myrate === 'object' && !Array.isArray(d.myrate)) { try { localStorage.setItem('myrate', JSON.stringify({ ...d.myrate, ...getMR() })); } catch (e) {} }
   if (d.lb && typeof d.lb === 'object' && !Array.isArray(d.lb)) Object.keys(d.lb).forEach(n => mergeLB(n, d.lb[n]));
         if (d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes)) { try { localStorage.setItem('notes', JSON.stringify({ ...d.notes, ...lsObj('notes') })); } catch (e2) {} }
-        ['tags', 'eprate', 'wlog'].forEach(k2 => { if (d[k2] && typeof d[k2] === 'object' && !Array.isArray(d[k2])) { try { localStorage.setItem(k2, JSON.stringify({ ...d[k2], ...lsObj(k2) })); } catch (e2) {} } });
+        ['tags', 'eprate', 'wlog', 'playlists'].forEach(k2 => { if (d[k2] && typeof d[k2] === 'object' && !Array.isArray(d[k2])) { try { localStorage.setItem(k2, JSON.stringify({ ...d[k2], ...lsObj(k2) })); } catch (e2) {} } });
   if (Array.isArray(d.daily_log)) lsSet('daily_log', [...new Set([...getDailyLog(), ...d.daily_log.filter(x => typeof x === 'string')])].slice(-400));
   if (d.ach && typeof d.ach === 'object' && !Array.isArray(d.ach)) { try { localStorage.setItem('ach', JSON.stringify({ ...d.ach, ...lsObj('ach') })); } catch (e) {} }
   syncEnforce(slog);
@@ -4767,7 +4788,7 @@ function playTetris() {
     document.getElementById('gscore').textContent = over ? 'Game over \u2014 score ' + score + '. Tap \u27F3 or \u2B07 to restart' : 'Score ' + score + ' \u00B7 Lines ' + lines;
   }, 16);
 }
-const CHAL_G = { snake: 'Snake', pacman: 'Pac-Man', g2048: '2048', memory: 'Memory', quiz: 'Quiz', hilo: 'Higher/Lower', emoji: 'Emoji movies', tetris: 'Tetris', breakout: 'Breakout' };
+const CHAL_G = { snake: 'Snake', pacman: 'Pac-Man', g2048: '2048', memory: 'Memory', quiz: 'Quiz', hilo: 'Higher/Lower', emoji: 'Emoji movies', tetris: 'Tetris', breakout: 'Breakout', blur: 'Blur poster' };
 function shareChallenge(g) {
   const sc = getHS()[g] || 0;
   if (!CHAL_G[g]) { alert('This game cannot be shared as a challenge yet.'); return; }
@@ -5009,7 +5030,7 @@ function goTab(t) { navStack = []; current = null; tab = t; filt = { genre: '', 
 function openPalette() {
   if (document.getElementById('palm')) return;
   const cmds = [['\uD83C\uDFE0 Home', () => goTab('all')], ['\uD83C\uDFAC Movies', () => goTab('movie')], ['\uD83D\uDCFA Series', () => goTab('tv')], ['\uD83D\uDCC5 Upcoming', () => goTab('upcoming')], ['\u2661 My list', () => goTab('list')], ['\uD83C\uDFAE Games', () => goTab('games')],
-    ['\u2699 Settings', () => openSettings('general')], ['\uD83D\uDDD3 Weekly calendar of new episodes', () => { pushHistoryState(); calWeek = 0; calendarView(); }], ['\uD83C\uDFB2 Surprise me', () => surprise()], ['\uD83E\uDDED What should I watch?', whatQuiz], ['\u2753 Keyboard shortcuts', showShortcutsModal]]
+    ['\u2699 Settings', () => openSettings('general')], ['\uD83D\uDDD3 Weekly calendar of new episodes', () => { pushHistoryState(); calWeek = 0; calendarView(); }], ['\uD83C\uDFB2 Surprise me', () => surprise()], ['\uD83E\uDDED What should I watch?', whatQuiz], ['\uD83C\uDFB5 Music', () => openMusic()], ['\u2753 Keyboard shortcuts', showShortcutsModal]]
     .concat(Object.keys(CHAL_G).map(g => ['\uD83C\uDFAE Play ' + CHAL_G[g], () => goGame(g)])).concat([['\uD83D\uDD24 Play Daily word', () => goGame('wordle')]]);
   const m = document.createElement('div'); m.id = 'palm'; m.className = 'modal'; m.style.alignItems = 'flex-start'; m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = '<div class="box" style="margin-top:8vh"><input id="palq" placeholder="Type a command\u2026" autocomplete="off" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><div id="pall" style="margin-top:8px"></div></div>';
@@ -5034,8 +5055,9 @@ function bumpWatch(type, id) { const o = lsObj('wlog'), k = type + '/' + id, w =
 function paintWatch() {
   const el = document.getElementById('mywatch'); if (!el || !current) return;
   const k = current.type + '/' + current.id, w = lsObj('wlog')[k] || { n: 0 }, tg = getTags()[k] || '';
-  el.innerHTML = (w.n ? '\u2713 Watched ' + w.n + '\u00D7 \u00B7 last ' + esc(new Date(w.last).toLocaleDateString()) : 'Not marked as watched yet') + ' <button id="wplus" style="padding:2px 10px" title="I watched it again">\uFF0B 1</button> <select id="mytag" aria-label="Tag">' + TAGS.map(t => '<option value="' + t[0] + '"' + (t[0] === tg ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select>';
+  el.innerHTML = (w.n ? '\u2713 Watched ' + w.n + '\u00D7 \u00B7 last ' + esc(new Date(w.last).toLocaleDateString()) : 'Not marked as watched yet') + ' <button id="wplus" style="padding:2px 10px" title="I watched it again">\uFF0B 1</button> <button id="pinbtn" style="padding:2px 10px">' + (getPins().some(x => same(x, current.type, current.id)) ? '\uD83D\uDCCC Pinned' : '\uD83D\uDCCC Pin') + '</button> <select id="mytag" aria-label="Tag">' + TAGS.map(t => '<option value="' + t[0] + '"' + (t[0] === tg ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select>';
   el.querySelector('#wplus').onclick = () => { bumpWatch(current.type, current.id); paintWatch(); };
+  el.querySelector('#pinbtn').onclick = () => { let l = getPins(); const has = l.some(x => same(x, current.type, current.id)); l = has ? l.filter(x => !same(x, current.type, current.id)) : [{ type: current.type, id: current.id, name: current.name, poster: current.poster || '' }, ...l].slice(0, 20); lsSet('pins', l); paintWatch(); };
   el.querySelector('#mytag').onchange = ev => { const o = getTags(); if (ev.target.value) o[k] = ev.target.value; else delete o[k]; try { localStorage.setItem('tags', JSON.stringify(o)); } catch (e) {} };
 }
 function whatQuiz() {
@@ -5111,7 +5133,7 @@ function autoCompleteSeries(id) {
   if ((getW()[id] || []).filter(k => +String(k).split('x')[0] > 0).length >= c.t) markDone('tv', id);
 }
 
-const LIB_KEYS = () => ['fav', 'hist', 'cw', 'watched', 'lists', 'posters', 'done', 'wtime', 'myrate', 'lb', 'notes', 'tags', 'eprate', 'wlog', 'noint', 'pingen', 'wdays', 'daily_log', 'ach', 'reacts', 'frate', 'nights', 'friends', 'follow', 'epcount', 'newep', 'sync_known', 'sync_log', 'clist_ts', 'lbw', 'fight_rank', 'wordle', 'flappy_best', 'snake_best', 'recent_searches', getProfileStorageKey(), getProfileStorageKey() + '_bn'];
+const LIB_KEYS = () => ['fav', 'hist', 'cw', 'watched', 'lists', 'posters', 'done', 'wtime', 'myrate', 'lb', 'notes', 'tags', 'eprate', 'wlog', 'noint', 'pingen', 'wdays', 'daily_log', 'ach', 'reacts', 'frate', 'nights', 'friends', 'follow', 'pins', 'smart', 'playlists', 'xp_lv', 'epcount', 'newep', 'sync_known', 'sync_log', 'clist_ts', 'lbw', 'fight_rank', 'wordle', 'flappy_best', 'snake_best', 'recent_searches', getProfileStorageKey(), getProfileStorageKey() + '_bn'];
 const getProfs = () => { const o = lsObj('profiles'); return { cur: o.cur || 'Main', names: Array.isArray(o.names) && o.names.length ? o.names : ['Main'] }; };
 function profSave(name) {
   const b = {}; LIB_KEYS().forEach(k => { const v = localStorage.getItem(k); if (v !== null) b[k] = v; });
@@ -5374,6 +5396,229 @@ function soundtrackMenu(c) {
   document.body.appendChild(m); m.querySelector('#sndx').onclick = () => m.remove();
 }
 
+// ----- v86: music player, pins, smart lists, XP, binge calculator, Blur poster -----
+const POSTER_OK = p => POSTER_RE.test(p || '');
+function miniToast(text) {
+  const old = document.getElementById('minitoast'); if (old) old.remove();
+  const t = document.createElement('div'); t.id = 'minitoast';
+  t.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:250;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:12px 16px;max-width:92vw;text-align:center';
+  t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 4500);
+}
+// ---- XP ----
+const LV_NAMES = ['Couch Rookie', 'Popcorn Fan', 'Weekend Watcher', 'Series Addict', 'Film Buff', 'Cinephile', 'Critic', 'Legend'];
+function lvInfo() {
+  const w = getWT(), hs = getHS(), hrs = ((w.movie || 0) + (w.tv || 0)) / 3600;
+  const xp = Math.round(hrs * 10 + lsGet('done').length * 20 + Object.keys(getMR()).length * 5 + Object.keys(lsObj('ach')).length * 50 + wdaysArr().length * 5 + Object.keys(hs).filter(k => hs[k] > 0).length * 15);
+  const lv = Math.floor(Math.sqrt(xp / 100)) + 1;
+  return { xp, lv, name: LV_NAMES[Math.min(LV_NAMES.length - 1, Math.floor((lv - 1) / 2))], lo: 100 * (lv - 1) * (lv - 1), hi: 100 * lv * lv };
+}
+function xpHtml() {
+  const L = lvInfo(), pc = Math.round(100 * (L.xp - L.lo) / Math.max(1, L.hi - L.lo));
+  return '<div class="stats-box" style="display:block"><div><b>Level ' + L.lv + ' \u00B7 ' + esc(L.name) + '</b> <span class="meta">' + L.xp + ' / ' + L.hi + ' XP</span></div><div class="prog" style="margin-top:8px"><i style="width:' + pc + '%"></i></div><div class="meta" style="font-size:12px;margin-top:4px">XP comes from hours watched, completed titles, ratings, achievements, watching days and games.</div></div>';
+}
+function xpCheck() {
+  const L = lvInfo(), prev = +localStorage.getItem('xp_lv') || 0;
+  if (L.lv > prev) { try { localStorage.setItem('xp_lv', String(L.lv)); } catch (e) {} if (prev) { miniToast('\u2B06 Level ' + L.lv + ': ' + L.name); triggerConfetti(); } }
+}
+// ---- pins ----
+const getPins = () => { const a = lsGet('pins'); return Array.isArray(a) ? a : []; };
+function pinsInit(hero0, hh) {
+  if (!hero0 || hh.indexOf('pins') >= 0 || document.getElementById('pinsrow')) return;
+  const l = getPins().filter(x => POSTER_OK(x.poster) && !isBlocked(x.type, x.id)); if (!l.length) return;
+  (document.getElementById('newsrow') || hero0).insertAdjacentHTML('afterend', '<section class="row" id="pinsrow"><div class="hd"><h2 class="sec">\uD83D\uDCCC Pinned</h2></div><div class="rail">' + l.map(x => '<div class="card" tabindex="0" data-type="' + x.type + '" data-id="' + x.id + '"><img loading="lazy" src="' + IMG + 'w342' + esc(x.poster) + '" alt="' + esc(x.name) + '"><div>' + esc(x.name) + '</div></div>').join('') + '</div></section>');
+  bindCards();
+}
+// ---- binge calculator ----
+function paintBinge(d) {
+  const el = document.getElementById('bingebox'); if (!el || !current) return;
+  const c = lsObj('epcount')[current.id]; if (!c || !c.t) return;
+  const seen = (getW()[current.id] || []).filter(k => +String(k).split('x')[0] > 0).length, left = Math.max(0, c.t - seen);
+  if (!left) { el.innerHTML = ''; return; }
+  const rt = (d.episode_run_time && d.episode_run_time[0]) || (d.last_episode_to_air && d.last_episode_to_air.runtime) || 40, tot = left * rt;
+  const fm = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+  el.innerHTML = '\u23F3 ' + left + ' episodes left (' + fm(tot) + '). Finish by <input type="date" id="bdate" value="' + new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA') + '" style="padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--text)"> \u2192 <b id="bout"></b>';
+  const calc = () => { const v = el.querySelector('#bdate').value, days = Math.max(1, Math.ceil((new Date(v + 'T23:59:59') - Date.now()) / 86400000)); el.querySelector('#bout').textContent = isNaN(days) ? '' : fm(Math.ceil(tot / days)) + ' per day (about ' + (left / days).toFixed(1) + ' episodes)'; };
+  el.querySelector('#bdate').onchange = calc; calc();
+}
+// ---- smart lists ----
+const SM_G = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Science Fiction', 'Thriller', 'War', 'Western'];
+const getSmart = () => { const a = lsGet('smart'); return Array.isArray(a) ? a : []; };
+function smartEditor() {
+  const m = document.createElement('div'); m.className = 'modal'; m.onclick = e => { if (e.target === m) m.remove(); };
+  const sel = (id, o) => '<select id="' + id + '" style="width:100%;margin:4px 0;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)">' + o.map(x => '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>').join('') + '</select>';
+  m.innerHTML = '<div class="box"><div class="hd"><h2 class="sec">\uD83E\uDDE0 New smart list</h2><button id="smx">\u2715</button></div><p class="meta">A smart list fills itself from your list using these rules.</p><input id="smn" placeholder="Name (for example Short sci-fi)" maxlength="30" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);margin-bottom:4px">' +
+    sel('smt', [['', 'Movies and series'], ['movie', 'Movies only'], ['tv', 'Series only']]) + sel('smg', [['', 'Any genre']].concat(SM_G.map(g => [g, g]))) + sel('sms', [['', 'Watched or not'], ['unwatched', 'Not watched yet'], ['done', 'Already watched']]) +
+    sel('smr', [['0', 'Any length'], ['90', 'Under 90 min'], ['120', 'Under 2 h'], ['150', 'Under 2 h 30']]) + sel('smk', [['', 'Any tag']].concat(TAGS.filter(t => t[0]))) + sel('smm', [['0', 'Any rating'], ['3', 'My rating 3+'], ['4', 'My rating 4+'], ['5', 'My rating 5']]) + '<button id="smok" style="width:100%;margin-top:8px">Save smart list</button></div>';
+  document.body.appendChild(m); m.querySelector('#smx').onclick = () => m.remove();
+  m.querySelector('#smok').onclick = () => {
+    const n = m.querySelector('#smn').value.trim().slice(0, 30); if (!n) { m.querySelector('#smn').focus(); return; }
+    const g = id => m.querySelector('#' + id).value;
+    lsSet('smart', [...getSmart(), { n, t: g('smt'), g: g('smg'), s: g('sms'), rt: +g('smr'), tag: g('smk'), r: +g('smm') }].slice(-10)); m.remove(); listView();
+  };
+}
+async function fillSmart() {
+  const box = document.getElementById('smartbox'), S = getSmart(); if (!box || !S.length) return;
+  const favs = lsGet('fav').filter(x => x.poster && !isBlocked(x.type, x.id)).slice(0, 80);
+  box.innerHTML = '<p class="meta">Updating your smart lists\u2026</p>';
+  const ds = await Promise.allSettled(favs.map(x => api('/' + x.type + '/' + x.id))), det = {};
+  ds.forEach((r, i) => { if (r.status === 'fulfilled') det[favs[i].type + '/' + favs[i].id] = r.value; });
+  const mr = getMR(), tg = getTags();
+  const html = S.map((d, si) => {
+    const l = favs.filter(x => {
+      const k = x.type + '/' + x.id, v = det[k];
+      if (d.t && x.type !== d.t) return false; if (d.s === 'unwatched' && isDone(x.type, x.id)) return false; if (d.s === 'done' && !isDone(x.type, x.id)) return false;
+      if (d.tag && tg[k] !== d.tag) return false; if (d.r && (mr[k] || 0) < d.r) return false;
+      if (d.g) { const re = d.g === 'Science Fiction' ? /Science Fiction|Sci-Fi/ : new RegExp(d.g); if (!v || !(v.genres || []).some(g => re.test(g.name))) return false; }
+      if (d.rt) { const rt = v ? (x.type === 'movie' ? v.runtime : (v.episode_run_time || [])[0]) : 0; if (!rt || rt > d.rt) return false; }
+      return true;
+    });
+    return '<div class="row"><div class="hd"><h2 class="sec">\uD83E\uDDE0 ' + esc(d.n) + '</h2><button class="smdel" data-i="' + si + '">Delete</button></div>' + (l.length ? '<div class="grid">' + l.map(x => '<div class="card" tabindex="0" data-type="' + x.type + '" data-id="' + x.id + '"><img loading="lazy" src="' + IMG + 'w342' + esc(x.poster) + '" alt="' + esc(x.name) + '"><div>' + esc(x.name) + '<small>' + (x.type === 'tv' ? 'Series' : 'Movie') + '</small></div></div>').join('') + '</div>' : '<p class="meta">Nothing matches right now.</p>') + '</div>';
+  }).join('');
+  if (document.getElementById('smartbox') !== box) return;
+  box.innerHTML = html; bindCards();
+  box.querySelectorAll('.smdel').forEach(b => b.onclick = () => { if (!confirm('Delete this smart list?')) return; lsSet('smart', getSmart().filter((_, i) => i !== +b.dataset.i)); fillSmart(); });
+}
+// ---- Blur poster game ----
+async function playBlur() {
+  const st = document.getElementById('gstage'); st.innerHTML = '<p class="meta" style="text-align:center">Loading\u2026</p>';
+  let pool = []; try { pool = shuf(await moviePool()); } catch (e) {}
+  if (pool.length < 12) { st.innerHTML = '<p class="meta" style="text-align:center">Could not load. Try again.</p>'; return; }
+  const R = pool.slice(0, 8); let i = 0, score = 0, tm = null;
+  const show = () => {
+    clearTimeout(tm);
+    if (i >= R.length) { recHS('blur', score); st.innerHTML = '<div class="empty"><h2 class="sec">Score ' + score + ' / 1200</h2><button id="again">Play again</button></div>'; st.querySelector('#again').onclick = playBlur; return; }
+    const m = R[i], opts = shuf([m, ...shuf(pool.filter(x => x.id !== m.id)).slice(0, 3)]), t0 = Date.now();
+    st.innerHTML = '<div class="gcard" style="max-width:420px;margin:10px auto"><p class="meta">Round ' + (i + 1) + '/' + R.length + ' \u00B7 Score ' + score + '</p><div style="overflow:hidden;border-radius:10px;margin-bottom:8px"><img id="bimg" src="' + IMG + 'w342' + m.poster_path + '" alt="" style="width:100%;display:block;filter:blur(30px);transition:filter 12s linear"></div>' + opts.map((x, j) => '<button class="qa" data-j="' + j + '" style="display:block;width:100%;text-align:left;margin:6px 0">' + esc(x.title) + '</button>').join('') + '</div>';
+    setTimeout(() => { const im = document.getElementById('bimg'); if (im) im.style.filter = 'blur(0px)'; }, 60);
+    const done = j => {
+      clearTimeout(tm); const ok = j >= 0 && opts[j].id === m.id;
+      if (ok) score += 50 + Math.round(100 * Math.max(0, 1 - (Date.now() - t0) / 12000));
+      const im = document.getElementById('bimg'); if (im) { im.style.transition = 'filter .3s'; im.style.filter = 'blur(0px)'; }
+      st.querySelectorAll('.qa').forEach((b, n) => { b.disabled = true; if (opts[n].id === m.id) { b.style.background = '#1f7a3d'; b.style.color = '#fff'; } else if (n === j) { b.style.background = '#8a2b2b'; b.style.color = '#fff'; } });
+      setTimeout(() => { if (st.querySelector('.qa')) { i++; show(); } }, 1200);
+    };
+    st.querySelectorAll('.qa').forEach(b => b.onclick = () => done(+b.dataset.j));
+    tm = setTimeout(() => { if (document.getElementById('bimg')) done(-1); }, 15000);
+  };
+  show();
+}
+// ---- music player (30-second previews through the iTunes Search API) ----
+const MU = { q: [], i: -1, au: new Audio(), res: [], ctx: '', term: '', tab: 'search', busy: false, open: '' };
+MU.au.setAttribute('playsinline', '');
+const getPL = () => lsObj('playlists');
+const savePL = o => { try { localStorage.setItem('playlists', JSON.stringify(o)); } catch (e) {} };
+async function itunes(term) {
+  const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&term=' + encodeURIComponent(term);
+  try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); const r = await fetch(url, { signal: c.signal }); clearTimeout(t); if (r.ok) return (await r.json()).results || []; } catch (e) {}
+  return new Promise(res => {
+    const cb = '__it' + Date.now(), sc = document.createElement('script'), end = v => { res(v); sc.remove(); delete window[cb]; };
+    window[cb] = d => end((d && d.results) || []); sc.onerror = () => end([]); sc.src = url + '&callback=' + cb; document.head.appendChild(sc); setTimeout(() => end([]), 9000);
+  });
+}
+const mkTrack = r => ({ id: r.trackId, t: String(r.trackName || ''), a: String(r.artistName || ''), al: String(r.collectionName || ''), img: String(r.artworkUrl100 || '').replace('100x100', '300x300'), u: String(r.previewUrl || '') });
+async function musicSearch(term, ctx) {
+  const rs = (await itunes(term)).filter(r => r.previewUrl && String(r.previewUrl).indexOf('https://') === 0).map(mkTrack), seen = new Set();
+  let l = rs.filter(t => t.id && !seen.has(t.id) && seen.add(t.id));
+  if (ctx) { const re = /soundtrack|score|motion picture|original|ost/i, cn = ctx.toLowerCase(); l = l.map((t, k) => ({ t, k, w: (re.test(t.al) ? 0 : 2) + (t.al.toLowerCase().indexOf(cn) >= 0 ? 0 : 1) })).sort((a, b) => a.w - b.w || a.k - b.k).map(x => x.t); }
+  return l;
+}
+function musicPlay(list, i) { MU.q = list.slice(0, 100); MU.i = i; musicLoad(); }
+function musicLoad() {
+  const t = MU.q[MU.i]; if (!t) return;
+  MU.au.src = t.u; MU.au.play().catch(() => {}); musicBar(); mediaSess(t); renderMusic();
+}
+function musicNext(d) { if (!MU.q.length) return; MU.i = (MU.i + (d || 1) + MU.q.length) % MU.q.length; musicLoad(); }
+function mediaSess(t) {
+  if (!('mediaSession' in navigator) || localStorage.getItem('music_bg') === '0') return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.t, artist: t.a, album: t.al, artwork: t.img ? [{ src: t.img, sizes: '300x300', type: 'image/jpeg' }] : [] });
+    const h = (a, f) => navigator.mediaSession.setActionHandler(a, f);
+    h('play', () => MU.au.play()); h('pause', () => MU.au.pause()); h('nexttrack', () => musicNext(1)); h('previoustrack', () => musicNext(-1));
+  } catch (e) {}
+}
+MU.au.onended = () => musicNext(1); MU.au.onplay = () => musicBar(); MU.au.onpause = () => musicBar();
+document.addEventListener('visibilitychange', () => { if (document.hidden && localStorage.getItem('music_bg') === '0') MU.au.pause(); });
+function musicBar() {
+  let b = document.getElementById('minip'); const t = MU.q[MU.i];
+  if (!t) { if (b) b.remove(); document.body.classList.remove('hasmusic'); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'minip'; document.body.appendChild(b); }
+  document.body.classList.add('hasmusic');
+  b.innerHTML = '<img src="' + esc(t.img) + '" alt=""><div class="mt" id="mopen"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + '</small></div><button id="mprev" aria-label="Previous">\u23EE</button><button id="mplay" aria-label="Play or pause">' + (MU.au.paused ? '\u25B6' : '\u23F8') + '</button><button id="mnext" aria-label="Next">\u23ED</button><button id="mx" aria-label="Close">\u2715</button>';
+  b.querySelector('#mopen').onclick = () => openMusic();
+  b.querySelector('#mprev').onclick = () => musicNext(-1); b.querySelector('#mnext').onclick = () => musicNext(1);
+  b.querySelector('#mplay').onclick = () => { if (MU.au.paused) MU.au.play().catch(() => {}); else MU.au.pause(); };
+  b.querySelector('#mx').onclick = () => { MU.au.pause(); MU.q = []; MU.i = -1; musicBar(); renderMusic(); };
+}
+function rowsHtml(list, rm) {
+  const cur = MU.q[MU.i];
+  return list.map((t, i) => '<div class="mrow' + (cur && cur.id === t.id && !MU.au.paused ? ' on' : '') + '" data-i="' + i + '"><img loading="lazy" src="' + esc(t.img) + '" alt=""><div class="mt"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + (t.al ? ' \u00B7 ' + esc(t.al) : '') + '</small></div><button data-a="play" aria-label="Play">\u25B6</button><button data-a="' + (rm ? 'rm' : 'add') + '" aria-label="' + (rm ? 'Remove' : 'Add to a playlist') + '">' + (rm ? '\u2715' : '\uFF0B') + '</button></div>').join('');
+}
+function bindRows(el, list, onRm) {
+  el.querySelectorAll('.mrow').forEach(r => {
+    const i = +r.dataset.i;
+    r.querySelector('[data-a="play"]').onclick = () => musicPlay(list, i);
+    const b = r.querySelector('[data-a="add"]'), x = r.querySelector('[data-a="rm"]');
+    if (b) b.onclick = () => pickPlaylist(list[i]);
+    if (x && onRm) x.onclick = () => onRm(i);
+  });
+}
+function pickPlaylist(t) {
+  const old = document.getElementById('plpick'); if (old) old.remove();
+  const P = getPL(), m = document.createElement('div'); m.id = 'plpick'; m.className = 'modal'; m.style.zIndex = 320; m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = '<div class="box" style="max-width:380px"><div class="hd"><h2 class="sec">Add to a playlist</h2><button id="plx">\u2715</button></div><p class="meta" dir="auto">' + esc(t.t) + '</p>' + Object.keys(P).map(n => '<button data-n="' + esc(n) + '" style="display:block;width:100%;text-align:left;margin:5px 0">' + esc(n) + ' <small class="meta">(' + P[n].length + ')</small></button>').join('') + '<button id="plnew" style="display:block;width:100%;text-align:left;margin:5px 0">\uFF0B New playlist\u2026</button></div>';
+  document.body.appendChild(m); m.querySelector('#plx').onclick = () => m.remove();
+  const add = n => { const L = getPL(); L[n] = L[n] || []; if (!L[n].some(x => x.id === t.id)) L[n].push(t); savePL(L); m.remove(); miniToast('Added to ' + n); renderMusic(); };
+  m.querySelectorAll('[data-n]').forEach(b => b.onclick = () => add(b.dataset.n));
+  m.querySelector('#plnew').onclick = () => { const n = (prompt('Playlist name:') || '').trim().slice(0, 30); if (n) add(n); };
+}
+function openMusic(ctx) {
+  let m = document.getElementById('musicm');
+  if (!m) { m = document.createElement('div'); m.id = 'musicm'; m.className = 'modal'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); }
+  if (ctx) { MU.ctx = ctx; MU.tab = 'search'; MU.res = []; MU.term = ctx + ' soundtrack'; MU.busy = true; musicSearch(MU.term, ctx).then(l => { MU.res = l; MU.busy = false; renderMusic(); }); }
+  renderMusic();
+}
+function renderMusic() {
+  const m = document.getElementById('musicm'); if (!m) return;
+  const tabs = [['search', '\uD83D\uDD0E Search'], ['queue', '\u25B6 Queue (' + MU.q.length + ')'], ['pl', '\uD83D\uDCDA Playlists']], P = getPL();
+  let body = '', list = [], rm = null;
+  if (MU.tab === 'search') {
+    list = MU.res;
+    body = '<div style="display:flex;gap:8px;margin:8px 0"><input id="mq" placeholder="Song, artist or movie\u2026" value="' + esc(MU.term) + '" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><button id="mgo">Search</button></div>' +
+      (MU.ctx ? '<p class="meta">Soundtrack songs for \u201C' + esc(MU.ctx) + '\u201D come first.</p>' : '') + (MU.busy ? '<p class="meta">Searching\u2026</p>' : list.length ? rowsHtml(list) + '<p><button id="mall">\u25B6 Play all</button></p>' : '<p class="meta">Search for a song, an artist or a movie soundtrack.</p>');
+  } else if (MU.tab === 'queue') {
+    list = MU.q; rm = i => { MU.q.splice(i, 1); if (i < MU.i) MU.i--; else if (i === MU.i) { MU.au.pause(); if (MU.q.length) { MU.i = Math.min(MU.i, MU.q.length - 1); musicLoad(); } else { MU.i = -1; musicBar(); } } renderMusic(); };
+    body = list.length ? rowsHtml(list, true) : '<p class="meta">The queue is empty. Play a song or a playlist.</p>';
+  } else {
+    const names = Object.keys(P);
+    if (MU.open && P[MU.open]) { list = P[MU.open]; rm = i => { const L = getPL(); L[MU.open].splice(i, 1); savePL(L); renderMusic(); }; body = '<p><button id="plback">\u2039 Playlists</button> <b dir="auto">' + esc(MU.open) + '</b></p>' + (list.length ? '<p><button id="plplay">\u25B6 Play</button> <button id="pldel">Delete playlist</button></p>' + rowsHtml(list, true) : '<p class="meta">Empty playlist.</p>'); }
+    else body = names.length ? names.map(n => '<div class="mrow" data-n="' + esc(n) + '"><div class="mt" style="cursor:pointer"><b dir="auto">' + esc(n) + '</b><small>' + P[n].length + ' songs</small></div><button data-a="open">Open</button></div>').join('') : '<p class="meta">No playlists yet. Tap \uFF0B on a song to create one.</p>';
+  }
+  m.innerHTML = '<div class="box" style="max-width:600px"><div class="hd"><h2 class="sec">\uD83C\uDFB5 Music</h2><button id="mclose">\u2715</button></div><div class="pfbar">' + tabs.map(t => '<button data-t="' + t[0] + '" class="' + (MU.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body + '</div>';
+  m.querySelector('#mclose').onclick = () => m.remove();
+  m.querySelectorAll('.pfbar button').forEach(b => b.onclick = () => { MU.tab = b.dataset.t; MU.open = ''; renderMusic(); });
+  bindRows(m, list, rm);
+  const go = async () => { const v = m.querySelector('#mq').value.trim(); if (!v) return; MU.term = v; MU.ctx = ''; MU.busy = true; renderMusic(); MU.res = await musicSearch(v, ''); MU.busy = false; renderMusic(); };
+  const g = m.querySelector('#mgo'); if (g) { g.onclick = go; m.querySelector('#mq').onkeydown = e => { if (e.key === 'Enter') go(); }; }
+  const ma = m.querySelector('#mall'); if (ma) ma.onclick = () => musicPlay(MU.res, 0);
+  m.querySelectorAll('[data-a="open"]').forEach(b => b.onclick = () => { MU.open = b.closest('.mrow').dataset.n; renderMusic(); });
+  const pb = m.querySelector('#plback'); if (pb) pb.onclick = () => { MU.open = ''; renderMusic(); };
+  const pp = m.querySelector('#plplay'); if (pp) pp.onclick = () => musicPlay(P[MU.open], 0);
+  const pd = m.querySelector('#pldel'); if (pd) pd.onclick = () => { if (!confirm('Delete this playlist?')) return; const L = getPL(); delete L[MU.open]; savePL(L); MU.open = ''; renderMusic(); };
+}
+function bindSndSec() {
+  const d = document.getElementById('sndsec'); if (!d || !current) return;
+  const nm = current.name;
+  d.ontoggle = async () => {
+    if (!d.open || d.dataset.l) return; d.dataset.l = '1';
+    const box = document.getElementById('sndlist'); if (!box) return; box.innerHTML = '<p class="meta">Searching\u2026</p>';
+    const l = (await musicSearch(nm + ' soundtrack', nm)).slice(0, 8);
+    if (!document.getElementById('sndlist')) return;
+    box.innerHTML = l.length ? rowsHtml(l) + '<p><button id="sndall">\u25B6 Play all</button> <button id="sndmore">Open the music player</button></p><p class="meta" style="font-size:12px">30-second previews.</p>' : '<p class="meta">No songs found for this title.</p>';
+    if (l.length) { bindRows(box, l); box.querySelector('#sndall').onclick = () => musicPlay(l, 0); box.querySelector('#sndmore').onclick = () => openMusic(nm); }
+  };
+}
+document.getElementById('hdr-music').onclick = () => openMusic();
+
 function statsDashboard() {
   const cw = getCW();
   const fav = lsGet('fav');
@@ -5397,7 +5642,7 @@ const UI_BTNS = [
   ['noint', 'Not interested', 'more'], ['sleepbtn', 'Sleep timer', 'more'], ['postbtn', 'Poster (image link)', 'more'], ['customposterbtn', 'Custom poster (saved list)', 'more'],
   ['copylink', 'Copy deep link', 'more'], ['sandbtn', 'Embed test', 'more'], ['lnk_imdb', 'IMDb link', 'more'], ['lnk_rt', 'Rotten Tomatoes link', 'more'], ['lnk_tmdb', 'TMDB link', 'more'], ['nightbtn', 'Plan a movie night', 'more'], ['cmpbtn', 'Compare with another title', 'more'], ['sndbtn', 'Soundtrack search', 'show']
 ];
-const HOME_ROWS = [['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
+const HOME_ROWS = [['pins', 'Pinned titles'], ['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
 const NEWS_SRC = [
   ['radar', '\uD83C\uDFAC Release radar', 'Upcoming movies and their release dates (from TMDB)', ''],
   ['eps', '\uD83D\uDCFA My series', 'Next episode dates for the series in your list (from TMDB)', ''],
@@ -5601,6 +5846,8 @@ function settingsPanes() {
       <label><input type="checkbox" id="nospoil"${localStorage.getItem('nospoil') === '1' ? ' checked' : ''}> Spoiler-free mode (blur unwatched episode images and summaries; tap to reveal)</label>
       <label><input type="checkbox" id="hidewtoggle"${localStorage.getItem('hidew') === '1' ? ' checked' : ''}> Hide titles I already finished from the Home rows</label>
       <label><input type="checkbox" id="notiftoggle"${localStorage.getItem('notif') === '1' && 'Notification' in window && Notification.permission === 'granted' ? ' checked' : ''}> Notify me when a series in my list has a new episode (works while the app is open)</label>
+      <label><input type="checkbox" id="musicbg"${localStorage.getItem('music_bg') !== '0' ? ' checked' : ''}> Music keeps playing in the background and on the lock screen</label>
+      <label><input type="checkbox" id="musickeep"${localStorage.getItem('music_keep') === '1' ? ' checked' : ''}> Keep music playing when I open a movie or series</label>
     </div>${msg}</div>`;
   const look = `<div class="row"><h2 class="sec">Appearance</h2>
     <p class="meta">Theme mode</p>
@@ -5710,7 +5957,8 @@ function bindSettings(t) {
   if (csz) csz.onchange = () => { ['compact', 'normal', 'large'].forEach(k => document.body.classList.remove('cs-' + k)); document.body.classList.add('cs-' + csz.value); try { localStorage.setItem('cardsize', csz.value); } catch (e) {} };
   const hcb = document.getElementById('hicontrast');
   if (hcb) hcb.onchange = () => { document.body.classList.toggle('hc', hcb.checked); try { localStorage.setItem('hc', hcb.checked ? '1' : '0'); } catch (e) {} };  const nt = document.getElementById('notiftoggle');
-  if (nt) nt.onchange = async () => {
+  const mbg = document.getElementById('musicbg'); if (mbg) mbg.onchange = () => { try { localStorage.setItem('music_bg', mbg.checked ? '1' : '0'); } catch (e) {} say('Saved.'); };
+  const mkp = document.getElementById('musickeep'); if (mkp) mkp.onchange = () => { try { localStorage.setItem('music_keep', mkp.checked ? '1' : '0'); } catch (e) {} say('Saved.'); };  if (nt) nt.onchange = async () => {
     if (!nt.checked) { try { localStorage.setItem('notif', '0'); } catch (e) {} return say('Saved.'); }
     if (!('Notification' in window)) { nt.checked = false; return say('Notifications are not supported on this device or browser.'); }
     const pm = await Notification.requestPermission();
@@ -6007,7 +6255,7 @@ function bindBackup() {
         if (d.myrate && typeof d.myrate === 'object' && !Array.isArray(d.myrate)) { try { localStorage.setItem('myrate', JSON.stringify({ ...d.myrate, ...getMR() })); } catch (e2) {} }
         if (d.lb && typeof d.lb === 'object' && !Array.isArray(d.lb)) Object.keys(d.lb).forEach(n => mergeLB(n, d.lb[n]));
         if (d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes)) { try { localStorage.setItem('notes', JSON.stringify({ ...d.notes, ...lsObj('notes') })); } catch (e2) {} }
-        ['tags', 'eprate', 'wlog'].forEach(k2 => { if (d[k2] && typeof d[k2] === 'object' && !Array.isArray(d[k2])) { try { localStorage.setItem(k2, JSON.stringify({ ...d[k2], ...lsObj(k2) })); } catch (e2) {} } });
+        ['tags', 'eprate', 'wlog', 'playlists'].forEach(k2 => { if (d[k2] && typeof d[k2] === 'object' && !Array.isArray(d[k2])) { try { localStorage.setItem(k2, JSON.stringify({ ...d[k2], ...lsObj(k2) })); } catch (e2) {} } });
         if (d.key && !key) { key = String(d.key); try { localStorage.setItem('tmdb_key', key); } catch (e) {} }
         if (d.profile && typeof d.profile === 'object') saveUserProfile(d.profile.name, d.profile.pfp);
         if (activeView.kind === 'settings') reView(); else if (tab === 'list') listView(); else if (key) home();
@@ -6026,7 +6274,7 @@ function listView() {
     <select id="lfsort"><option value="added"${listSort==='added'?' selected':''}>Date added</option><option value="alpha"${listSort==='alpha'?' selected':''}>Alphabetical</option><option value="rating"${listSort==='rating'?' selected':''}>Rating</option><option value="release"${listSort==='release'?' selected':''}>Release date</option><option value="mine"${listSort==='mine'?' selected':''}>My rating</option></select>
     <select id="lfstat"><option value="all"${listStatus==='all'?' selected':''}>All</option><option value="unwatched"${listStatus==='unwatched'?' selected':''}>Unwatched</option><option value="done"${listStatus==='done'?' selected':''}>Completed</option></select>
     <select id="lftag"><option value="all">Any tag</option>${TAGS.filter(t => t[0]).map(t => `<option value="${t[0]}"${listTag === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
-    <details class="tools"><summary>⋯ Tools</summary><div class="toolsin"><button id="csvexp">⬇ CSV</button><button id="csvimp">⬆ Import CSV</button><button id="hidew">${localStorage.getItem('hidew') === '1' ? '🙈 Hiding watched on Home' : '👁 Show watched on Home'}</button><input id="csvfile" type="file" accept=".csv,text/csv" hidden><button id="wrapbtn">🎁 My Wrapped</button><button id="listimg">🖼 Share list image</button><button id="yirbtn">🎞 Year in review</button><button id="sagabtn">🎬 Sagas</button><button id="listlnk">🔗 Share list link</button><button id="pickrnd">🎲 Pick for me</button><span id="csvstat" class="meta"></span></div></details>
+    <details class="tools"><summary>⋯ Tools</summary><div class="toolsin"><button id="csvexp">⬇ CSV</button><button id="csvimp">⬆ Import CSV</button><button id="hidew">${localStorage.getItem('hidew') === '1' ? '🙈 Hiding watched on Home' : '👁 Show watched on Home'}</button><input id="csvfile" type="file" accept=".csv,text/csv" hidden><button id="wrapbtn">🎁 My Wrapped</button><button id="listimg">🖼 Share list image</button><button id="yirbtn">🎞 Year in review</button><button id="sagabtn">🎬 Sagas</button><button id="listlnk">🔗 Share list link</button><button id="smartbtn">🧠 Smart lists</button><button id="pickrnd">🎲 Pick for me</button><span id="csvstat" class="meta"></span></div></details>
   </div>`;
 
   const filterList = l => {
@@ -6052,7 +6300,7 @@ function listView() {
 
   const customLists = getLists();
   const listsHtml = Object.keys(customLists).map(n => sec(esc(n), filterList((customLists[n] || []).filter(x => !isBlocked(x.type, x.id))), `<button class="dellist" data-n="${esc(n)}">Delete list</button>`)).join('');
-  const body = statsDashboard() + achHtml() + filterHeader + listsHtml + sec(tr('Favorites'), favList) + sec(tr('History'), histList, '<button id="clr">Clear history</button>')
+  const body = statsDashboard() + xpHtml() + achHtml() + filterHeader + listsHtml + '<div id="smartbox"></div>' + sec(tr('Favorites'), favList) + sec(tr('History'), histList, '<button id="clr">Clear history</button>')
     || statsDashboard() + filterHeader + emptyState('Your list is empty', 'Open a title and tap “♡ Add to my list” to keep it here.');
   app.innerHTML = profileHeader() + '<div class="setbar"><button id="opensettings">⚙ Settings</button></div>' + body;
   bindProfile();
@@ -6070,6 +6318,8 @@ function listView() {
   const yb = document.getElementById('yirbtn'); if (yb) yb.onclick = showYearReview;
   const sgb = document.getElementById('sagabtn'); if (sgb) sgb.onclick = showSagas;
   const llb = document.getElementById('listlnk'); if (llb) llb.onclick = shareListLink;
+  const smb = document.getElementById('smartbtn'); if (smb) smb.onclick = smartEditor;
+  fillSmart();
   const listimg = document.getElementById('listimg');
   if (listimg) listimg.onclick = async () => {
     const mr = getMR(), items = lsGet('fav').filter(x => x.poster && !isBlocked(x.type, x.id)).sort((a, b) => (mr[b.type + '/' + b.id] || 0) - (mr[a.type + '/' + a.id] || 0)).slice(0, 16);
@@ -6219,6 +6469,7 @@ async function watch(type, id, res = {}, fromBack = false) {
   epRedraw = null;
   clearInterval(nextTimer);
   updateFavicon(true);
+  if (localStorage.getItem('music_keep') !== '1') MU.au.pause();
   app.innerHTML = '<div class="player sk"></div>';
   try {
     const [d, creditsData, releaseData] = await Promise.all([
@@ -6305,7 +6556,7 @@ async function watch(type, id, res = {}, fromBack = false) {
         </p>
         ${directorOrCreator ? `<p class="meta"><b>${type === 'movie' ? 'Director' : 'Creator'}:</b> <span id="dir-link" style="color:var(--accent);cursor:pointer;text-decoration:underline">${esc(directorOrCreator)}</span></p>` : ''}
         ${financialTxt ? `<p class="meta">${esc(financialTxt)}</p>` : ''}
-        <div id="mystars" class="meta" style="margin:6px 0"></div><div id="mywatch" class="meta" style="margin:4px 0"></div>
+        <div id="mystars" class="meta" style="margin:6px 0"></div><div id="mywatch" class="meta" style="margin:4px 0"></div><div id="bingebox" class="meta" style="margin:4px 0"></div>
         <div id="wherebox"></div><div id="reactlog"></div>
         ${(() => { const src = (type === 'tv' ? d.networks : d.production_companies) || []; const l = src.filter(x => x.logo_path).slice(0, 4); return l.length ? `<div class="studios">${l.map(x => `<img loading="lazy" src="${IMG}w185${x.logo_path}" alt="${esc(x.name)}" title="${esc(x.name)}" data-id="${x.id}" style="cursor:pointer">`).join('')}</div>` : ''; })()}
         <div class="chips">
@@ -6332,6 +6583,7 @@ async function watch(type, id, res = {}, fromBack = false) {
         ${type === 'tv' ? '<div class="ep"><span id="epnow" class="meta"></span><button id="nextep">Next ▶</button>' + nsecsHtml() + '</div>' : ''}
         <p dir="auto">${esc(d.overview)}</p>
         
+        <details class="sov" id="sndsec"><summary>🎵 Soundtrack</summary><div id="sndlist"></div></details>
         <details class="sov"><summary>📝 My private notes</summary><textarea id="mynote" rows="4" maxlength="2000" placeholder="Saved on this device only…" style="width:100%;margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)"></textarea></details>
         <div id="castsec"></div>
       </div></div>
@@ -6418,10 +6670,10 @@ async function watch(type, id, res = {}, fromBack = false) {
     paintWatch();
     bindStudios();
     { const nt = document.getElementById('mynote'), nk = type + '/' + id; if (nt) { nt.value = lsObj('notes')[nk] || ''; nt.oninput = () => { const o = lsObj('notes'); if (nt.value.trim()) o[nk] = nt.value; else delete o[nk]; try { localStorage.setItem('notes', JSON.stringify(o)); } catch (e) {} }; } }
-    document.getElementById('sandbtn').onclick = showSandbox;
+    bindSndSec();    document.getElementById('sandbtn').onclick = showSandbox;
     document.getElementById('nightbtn').onclick = () => planNight(current);
     document.getElementById('cmpbtn').onclick = () => compareTitle(current);
-    document.getElementById('sndbtn').onclick = () => soundtrackMenu(current);
+    document.getElementById('sndbtn').onclick = () => openMusic(current.name);
     const rcb = document.getElementById('recapbtn'); if (rcb) rcb.onclick = () => recapCard(rcb);
     document.getElementById('sleepbtn').onclick = ev => {
       const btn = ev.currentTarget; clearTimeout(window.__sleepT);
@@ -6631,6 +6883,7 @@ async function loadEpisodes(d) {
   const seasons = (d.seasons || []).filter(x => x.episode_count > 0);
   if (!seasons.length) return;
   try { const o = lsObj('epcount'); o[current.id] = { t: seasons.filter(x => x.season_number > 0).reduce((a, x) => a + x.episode_count, 0), end: /Ended|Canceled/.test(d.status || '') ? 1 : 0 }; localStorage.setItem('epcount', JSON.stringify(o)); } catch (e) {}
+  paintBinge(d);
   let showS = current.s;
   const en = document.getElementById('epnow'); if (en) en.textContent = `Now playing: S${current.s} E${current.e}`;
   box.innerHTML = '<div class="hd"><h2 class="sec">Seasons</h2></div><div class="seasons">' + seasons.map(x => `<div class="scard" tabindex="0" data-s="${x.season_number}"><span class="cbadge">Current</span>${x.poster_path ? `<img loading="lazy" decoding="async" src="${IMG}w342${x.poster_path}" alt="">` : '<div class="noimg"></div>'}<div class="sinfo"><b>${esc(x.name)}</b><span>${esc((x.air_date || '').slice(0, 4))}</span><span>${x.episode_count} episodes</span></div></div>`).join('') +
@@ -6776,6 +7029,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '86', c: ['New 🎵 Music player: tap 🎵 at the top (or Ctrl+K → Music) to search for any song, artist or movie soundtrack, from anywhere in the app. Songs play in a mini player at the bottom, keep playing in the background and show on your lock screen with play, next and previous (you can turn this off in Settings → General). Open a movie or series and the 🎵 Soundtrack section (and button) lists the songs from that title first. Add songs to playlists with ＋, and play whole playlists. Songs are 30-second previews, and the player moves to the next one automatically. Also new: 📌 Pin a title to Home (button next to the tags), a binge calculator on series pages (how much to watch per day to finish by a date), Smart lists (My list → ⋯ Tools: lists that fill themselves from rules like “unwatched sci-fi under 2 h”), XP and levels from Couch Rookie to Legend (top of My list), and a new game: Blur poster (guess the movie while the poster sharpens). The progress bars in Sagas now show correctly.'] },
   { v: '85', c: ['New 🎵 Soundtrack button on title pages: one tap opens a search for the movie or series soundtrack on Spotify, YouTube, YouTube Music, Apple Music or Deezer (it opens in your music app if you have it).'] },
   { v: '84', c: ['iPhone: the ↑ Top button now sits higher, clear of the bottom menu bar. Tablets and wide landscape screens: title pages use two panes, with the player on the left and the title details staying visible on the right while you scroll the episodes. Translation: with the language set to Français, العربية or Español, many more screens are translated (Settings, title page buttons, filters, My list, Games, Watch Party). Changing the language now reloads the app so it applies right away. Titles, descriptions and some rarely used messages stay in their original language.'] },
   { v: '83', c: ['Big update. Profiles: Settings → Account & data lets you create several profiles (family), each with its own list, history, ratings, progress, notes and name, and switch between them. 🎞 Year in review (My list → ⋯ Tools): swipeable story cards of your year, with a shareable image. 🎬 Sagas: your movie franchises with how many you watched and the next one to see. 🔗 Share list link: a link that shows your list to anyone, who can add it all to their own list. ⚖ Compare button on title pages (under ⋯ More): two titles side by side. Follow actors and directors from their page (☆ Follow); Home gets a row with their recent and upcoming titles. Tap a studio or network logo on a title page to see its popular titles. Series cards in My list show a progress bar, and a series that has ended is marked completed once you have watched every episode. Seasonal themes (Ramadan, Halloween, winter holidays) switch automatically if you turn them on in Settings → Appearance. Settings → General: pick your country for cinema releases and upcoming dates. Light translation: with the language set to Français, العربية (right-to-left) or Español, the menu, search box, Home rows, Continue watching, Favorites and History are translated.'] },
