@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '86';
+const APP_VERSION = '87';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -3927,11 +3927,12 @@ async function home(fromBack = false) {
     if (filt.sort === 'new') pr += (tab === 'movie' ? '&primary_release_date.lte=' : '&first_air_date.lte=') + new Date().toISOString().slice(0, 10);
     if (filt.genre) pr += '&with_genres=' + filt.genre;
     if (filt.year) pr += (tab === 'movie' ? '&primary_release_year=' : '&first_air_date_year=') + filt.year;
-    const dp = filtered ? api(`/discover/${tab}`, pr) : api(`/trending/${tab}/week`);
+    const baseP = filtered ? [`/discover/${tab}`, pr] : [`/trending/${tab}/week`, ''], dp = api(baseP[0], baseP[1]);
     if (gp) genres[tab] = await gp;
     const d = await dp;
     const names = { all: 'Trending this week', movie: 'Trending movies', tv: 'Trending series' };
     render(d.results, filtered ? 'Filtered results' : names[tab], true);
+    if (mt) setPager(p => api(baseP[0], baseP[1] + '&page=' + p).then(r => r.results || []), d.total_pages, 'home');
   } catch (e) { showSetup(e.message); }
 }
 
@@ -5503,7 +5504,7 @@ async function playBlur() {
   show();
 }
 // ---- music player (30-second previews through the iTunes Search API) ----
-const MU = { q: [], i: -1, au: new Audio(), res: [], ctx: '', term: '', tab: 'search', busy: false, open: '' };
+const MU = { q: [], i: -1, au: new Audio(), res: [], ctx: '', term: '', tab: 'search', busy: false, open: '', err: '', searched: false };
 MU.au.setAttribute('playsinline', '');
 const getPL = () => lsObj('playlists');
 const savePL = o => { try { localStorage.setItem('playlists', JSON.stringify(o)); } catch (e) {} };
@@ -5512,13 +5513,23 @@ async function itunes(term) {
   try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); const r = await fetch(url, { signal: c.signal }); clearTimeout(t); if (r.ok) return (await r.json()).results || []; } catch (e) {}
   return new Promise(res => {
     const cb = '__it' + Date.now(), sc = document.createElement('script'), end = v => { res(v); sc.remove(); delete window[cb]; };
-    window[cb] = d => end((d && d.results) || []); sc.onerror = () => end([]); sc.src = url + '&callback=' + cb; document.head.appendChild(sc); setTimeout(() => end([]), 9000);
+    window[cb] = d => end(d && Array.isArray(d.results) ? d.results : null); sc.onerror = () => end(null); sc.src = url + '&callback=' + cb; document.head.appendChild(sc); setTimeout(() => end(null), 9000);
+  });
+}
+function deezer(term) {
+  return new Promise(res => {
+    const cb = '__dz' + Date.now(), sc = document.createElement('script'), end = v => { res(v); sc.remove(); delete window[cb]; };
+    window[cb] = d => end(d && Array.isArray(d.data) ? d.data.filter(x => x.preview && String(x.preview).indexOf('https://') === 0).map(x => ({ id: 'dz' + x.id, t: String(x.title || ''), a: String((x.artist || {}).name || ''), al: String((x.album || {}).title || ''), img: String((x.album || {}).cover_big || ''), u: String(x.preview) })) : null);
+    sc.onerror = () => end(null); sc.src = 'https://api.deezer.com/search?output=jsonp&limit=30&q=' + encodeURIComponent(term) + '&callback=' + cb; document.head.appendChild(sc); setTimeout(() => end(null), 9000);
   });
 }
 const mkTrack = r => ({ id: r.trackId, t: String(r.trackName || ''), a: String(r.artistName || ''), al: String(r.collectionName || ''), img: String(r.artworkUrl100 || '').replace('100x100', '300x300'), u: String(r.previewUrl || '') });
 async function musicSearch(term, ctx) {
-  const rs = (await itunes(term)).filter(r => r.previewUrl && String(r.previewUrl).indexOf('https://') === 0).map(mkTrack), seen = new Set();
-  let l = rs.filter(t => t.id && !seen.has(t.id) && seen.add(t.id));
+  const it = await itunes(term); let l = null, dz = undefined;
+  if (it && it.length) l = it.filter(r => r.previewUrl && String(r.previewUrl).indexOf('https://') === 0).map(mkTrack);
+  if (!l || !l.length) { dz = await deezer(term); if (dz && dz.length) l = dz; }
+  MU.err = (!l || !l.length) && it === null && dz === null ? 'Could not reach the music services. Check your connection and try again.' : '';
+  const seen = new Set(); l = (l || []).filter(t => t.id && !seen.has(t.id) && seen.add(t.id));
   if (ctx) { const re = /soundtrack|score|motion picture|original|ost/i, cn = ctx.toLowerCase(); l = l.map((t, k) => ({ t, k, w: (re.test(t.al) ? 0 : 2) + (t.al.toLowerCase().indexOf(cn) >= 0 ? 0 : 1) })).sort((a, b) => a.w - b.w || a.k - b.k).map(x => x.t); }
   return l;
 }
@@ -5574,7 +5585,7 @@ function pickPlaylist(t) {
 function openMusic(ctx) {
   let m = document.getElementById('musicm');
   if (!m) { m = document.createElement('div'); m.id = 'musicm'; m.className = 'modal'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); }
-  if (ctx) { MU.ctx = ctx; MU.tab = 'search'; MU.res = []; MU.term = ctx + ' soundtrack'; MU.busy = true; musicSearch(MU.term, ctx).then(l => { MU.res = l; MU.busy = false; renderMusic(); }); }
+  if (ctx) { MU.ctx = ctx; MU.tab = 'search'; MU.res = []; MU.term = ctx + ' soundtrack'; MU.busy = true; musicSearch(MU.term, ctx).then(l => { MU.res = l; MU.busy = false; MU.searched = true; renderMusic(); }); }
   renderMusic();
 }
 function renderMusic() {
@@ -5583,8 +5594,8 @@ function renderMusic() {
   let body = '', list = [], rm = null;
   if (MU.tab === 'search') {
     list = MU.res;
-    body = '<div style="display:flex;gap:8px;margin:8px 0"><input id="mq" placeholder="Song, artist or movie\u2026" value="' + esc(MU.term) + '" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><button id="mgo">Search</button></div>' +
-      (MU.ctx ? '<p class="meta">Soundtrack songs for \u201C' + esc(MU.ctx) + '\u201D come first.</p>' : '') + (MU.busy ? '<p class="meta">Searching\u2026</p>' : list.length ? rowsHtml(list) + '<p><button id="mall">\u25B6 Play all</button></p>' : '<p class="meta">Search for a song, an artist or a movie soundtrack.</p>');
+    body = '<form id="mform" style="display:flex;gap:8px;margin:8px 0"><input id="mq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Song, artist or movie\u2026" value="' + esc(MU.term) + '" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><button id="mgo" type="submit">Search</button></form>' +
+      (MU.ctx ? '<p class="meta">Soundtrack songs for \u201C' + esc(MU.ctx) + '\u201D come first.</p>' : '') + (MU.busy ? '<p class="meta">Searching\u2026</p>' : list.length ? rowsHtml(list) + '<p><button id="mall">\u25B6 Play all</button></p>' : (MU.err ? '<p style="color:#ff8a8a">' + esc(MU.err) + '</p>' : MU.searched ? '<p class="meta">No songs found for \u201C' + esc(MU.term) + '\u201D. Try another search.</p>' : '<p class="meta">Search for a song, an artist or a movie soundtrack.</p>'));
   } else if (MU.tab === 'queue') {
     list = MU.q; rm = i => { MU.q.splice(i, 1); if (i < MU.i) MU.i--; else if (i === MU.i) { MU.au.pause(); if (MU.q.length) { MU.i = Math.min(MU.i, MU.q.length - 1); musicLoad(); } else { MU.i = -1; musicBar(); } } renderMusic(); };
     body = list.length ? rowsHtml(list, true) : '<p class="meta">The queue is empty. Play a song or a playlist.</p>';
@@ -5597,8 +5608,8 @@ function renderMusic() {
   m.querySelector('#mclose').onclick = () => m.remove();
   m.querySelectorAll('.pfbar button').forEach(b => b.onclick = () => { MU.tab = b.dataset.t; MU.open = ''; renderMusic(); });
   bindRows(m, list, rm);
-  const go = async () => { const v = m.querySelector('#mq').value.trim(); if (!v) return; MU.term = v; MU.ctx = ''; MU.busy = true; renderMusic(); MU.res = await musicSearch(v, ''); MU.busy = false; renderMusic(); };
-  const g = m.querySelector('#mgo'); if (g) { g.onclick = go; m.querySelector('#mq').onkeydown = e => { if (e.key === 'Enter') go(); }; }
+  const go = async () => { const v = m.querySelector('#mq').value.trim(); if (!v) return; try { document.activeElement.blur(); } catch (e) {} MU.term = v; MU.ctx = ''; MU.busy = true; renderMusic(); MU.res = await musicSearch(v, ''); MU.busy = false; MU.searched = true; renderMusic(); };
+  const mf = m.querySelector('#mform'); if (mf) mf.onsubmit = e => { e.preventDefault(); go(); };
   const ma = m.querySelector('#mall'); if (ma) ma.onclick = () => musicPlay(MU.res, 0);
   m.querySelectorAll('[data-a="open"]').forEach(b => b.onclick = () => { MU.open = b.closest('.mrow').dataset.n; renderMusic(); });
   const pb = m.querySelector('#plback'); if (pb) pb.onclick = () => { MU.open = ''; renderMusic(); };
@@ -5618,6 +5629,31 @@ function bindSndSec() {
   };
 }
 document.getElementById('hdr-music').onclick = () => openMusic();
+
+// ----- v87: infinite scrolling -----
+let pager = null;
+function setPager(fn, total, kind) { pager = { fn, page: 1, total: total || 1, busy: false, kind, tab }; }
+function appendCards(grid, items) {
+  const have = new Set([...grid.querySelectorAll('.card')].map(c => c.dataset.type + '/' + c.dataset.id));
+  const html = items.filter(i => i.media_type !== 'person' && i.poster_path).map(i => {
+    const type = i.media_type || ((tab === 'movie' || tab === 'tv') ? tab : (i.title ? 'movie' : 'tv'));
+    if (have.has(type + '/' + i.id) || isNoInt(type, i.id)) return '';
+    have.add(type + '/' + i.id);
+    const name = i.title || i.name, year = (i.release_date || i.first_air_date || '').slice(0, 4);
+    return '<div class="card" tabindex="0" data-type="' + type + '" data-id="' + i.id + '">' + (i.vote_average > 0 ? '<b class="rt">\u2605 ' + i.vote_average.toFixed(1) + '</b>' : '') + '<img loading="lazy" decoding="async" src="' + IMG + 'w342' + i.poster_path + '" alt="' + esc(name) + '"><div>' + esc(name) + '<small>' + (type === 'tv' ? 'Series' : 'Movie') + (year ? ' \u00B7 ' + year : '') + '</small></div></div>';
+  }).join('');
+  if (html) { grid.insertAdjacentHTML('beforeend', html); bindCards(); }
+}
+window.addEventListener('scroll', () => {
+  const g = pager; if (!g || g.busy) return;
+  if (g.kind === 'home' ? !(activeView.kind === 'home' && tab === g.tab) : activeView.kind !== g.kind) return;
+  if (innerHeight + scrollY < document.documentElement.scrollHeight - 800) return;
+  const grid = [...app.children].filter(e => e.classList && e.classList.contains('grid')).pop(); if (!grid) return;
+  const end = () => { if (!document.getElementById('pgend')) grid.insertAdjacentHTML('afterend', '<p id="pgend" class="meta" style="text-align:center">You reached the end.</p>'); };
+  if (g.page >= g.total) { end(); return; }
+  g.busy = true; g.page++;
+  g.fn(g.page).then(items => { if (pager !== g) return; appendCards(grid, items); g.busy = false; if (!items.length) g.total = g.page; }).catch(() => { g.busy = false; g.page--; });
+}, { passive: true });
 
 function statsDashboard() {
   const cw = getCW();
@@ -6414,6 +6450,7 @@ q.addEventListener('input', () => {
         searchDrop.classList.remove('open');
       }
       render(all, `Results for “${v}”`, false);
+      setPager(async p => { const r = await api('/search/' + ep, '&query=' + encodeURIComponent(query) + '&page=' + p); let a = r.results || []; if (yr) a = a.filter(i => i.media_type === 'person' || yOf(i) === yr); return a; }, d.total_pages, 'search');
     } catch (e) { app.innerHTML = `<p class="msg">${esc(e.message)}</p>`; }
   }, 350);
 });
@@ -7029,6 +7066,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '87', c: ['Music search fixes: pressing Search or the keyboard’s search key now always runs the search and hides the keyboard so the results are visible. If the main music service cannot be reached, the app tries a second one automatically, and it now tells you clearly when nothing was found or when there is no connection. Infinite scrolling: the Movies and Series tabs (with or without filters) and search results now keep loading more titles as you scroll down.'] },
   { v: '86', c: ['New 🎵 Music player: tap 🎵 at the top (or Ctrl+K → Music) to search for any song, artist or movie soundtrack, from anywhere in the app. Songs play in a mini player at the bottom, keep playing in the background and show on your lock screen with play, next and previous (you can turn this off in Settings → General). Open a movie or series and the 🎵 Soundtrack section (and button) lists the songs from that title first. Add songs to playlists with ＋, and play whole playlists. Songs are 30-second previews, and the player moves to the next one automatically. Also new: 📌 Pin a title to Home (button next to the tags), a binge calculator on series pages (how much to watch per day to finish by a date), Smart lists (My list → ⋯ Tools: lists that fill themselves from rules like “unwatched sci-fi under 2 h”), XP and levels from Couch Rookie to Legend (top of My list), and a new game: Blur poster (guess the movie while the poster sharpens). The progress bars in Sagas now show correctly.'] },
   { v: '85', c: ['New 🎵 Soundtrack button on title pages: one tap opens a search for the movie or series soundtrack on Spotify, YouTube, YouTube Music, Apple Music or Deezer (it opens in your music app if you have it).'] },
   { v: '84', c: ['iPhone: the ↑ Top button now sits higher, clear of the bottom menu bar. Tablets and wide landscape screens: title pages use two panes, with the player on the left and the title details staying visible on the right while you scroll the episodes. Translation: with the language set to Français, العربية or Español, many more screens are translated (Settings, title page buttons, filters, My list, Games, Watch Party). Changing the language now reloads the app so it applies right away. Titles, descriptions and some rarely used messages stay in their original language.'] },
