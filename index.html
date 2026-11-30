@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '87';
+const APP_VERSION = '88';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -5503,11 +5503,12 @@ async function playBlur() {
   };
   show();
 }
-// ---- music player (30-second previews through the iTunes Search API) ----
-const MU = { q: [], i: -1, au: new Audio(), res: [], ctx: '', term: '', tab: 'search', busy: false, open: '', err: '', searched: false };
+// ---- music: full tracks (Audius), Spotify remote, 30-second previews, live soundtrack radio ----
+const MU = { q: [], i: -1, au: new Audio(), res: [], ctx: '', term: '', tab: 'search', busy: false, open: '', err: '', searched: false, sp: false, spPlaying: false, radio: null };
 MU.au.setAttribute('playsinline', '');
 const getPL = () => lsObj('playlists');
 const savePL = o => { try { localStorage.setItem('playlists', JSON.stringify(o)); } catch (e) {} };
+const httpsImg = u => String(u || '').indexOf('https://') === 0 ? String(u) : '';
 async function itunes(term) {
   const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&term=' + encodeURIComponent(term);
   try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); const r = await fetch(url, { signal: c.signal }); clearTimeout(t); if (r.ok) return (await r.json()).results || []; } catch (e) {}
@@ -5519,26 +5520,128 @@ async function itunes(term) {
 function deezer(term) {
   return new Promise(res => {
     const cb = '__dz' + Date.now(), sc = document.createElement('script'), end = v => { res(v); sc.remove(); delete window[cb]; };
-    window[cb] = d => end(d && Array.isArray(d.data) ? d.data.filter(x => x.preview && String(x.preview).indexOf('https://') === 0).map(x => ({ id: 'dz' + x.id, t: String(x.title || ''), a: String((x.artist || {}).name || ''), al: String((x.album || {}).title || ''), img: String((x.album || {}).cover_big || ''), u: String(x.preview) })) : null);
+    window[cb] = d => end(d && Array.isArray(d.data) ? d.data.filter(x => x.preview && String(x.preview).indexOf('https://') === 0).map(x => ({ id: 'dz' + x.id, t: String(x.title || ''), a: String((x.artist || {}).name || ''), al: String((x.album || {}).title || ''), img: httpsImg((x.album || {}).cover_big), u: String(x.preview) })) : null);
     sc.onerror = () => end(null); sc.src = 'https://api.deezer.com/search?output=jsonp&limit=30&q=' + encodeURIComponent(term) + '&callback=' + cb; document.head.appendChild(sc); setTimeout(() => end(null), 9000);
   });
 }
-const mkTrack = r => ({ id: r.trackId, t: String(r.trackName || ''), a: String(r.artistName || ''), al: String(r.collectionName || ''), img: String(r.artworkUrl100 || '').replace('100x100', '300x300'), u: String(r.previewUrl || '') });
-async function musicSearch(term, ctx) {
-  const it = await itunes(term); let l = null, dz = undefined;
+const mkTrack = r => ({ id: r.trackId, t: String(r.trackName || ''), a: String(r.artistName || ''), al: String(r.collectionName || ''), img: httpsImg(String(r.artworkUrl100 || '').replace('100x100', '300x300')), u: String(r.previewUrl || '') });
+async function previewSearch(term) {
+  const it = await itunes(term); let l = null;
   if (it && it.length) l = it.filter(r => r.previewUrl && String(r.previewUrl).indexOf('https://') === 0).map(mkTrack);
-  if (!l || !l.length) { dz = await deezer(term); if (dz && dz.length) l = dz; }
-  MU.err = (!l || !l.length) && it === null && dz === null ? 'Could not reach the music services. Check your connection and try again.' : '';
-  const seen = new Set(); l = (l || []).filter(t => t.id && !seen.has(t.id) && seen.add(t.id));
-  if (ctx) { const re = /soundtrack|score|motion picture|original|ost/i, cn = ctx.toLowerCase(); l = l.map((t, k) => ({ t, k, w: (re.test(t.al) ? 0 : 2) + (t.al.toLowerCase().indexOf(cn) >= 0 ? 0 : 1) })).sort((a, b) => a.w - b.w || a.k - b.k).map(x => x.t); }
+  if (!l || !l.length) { const dz = await deezer(term); if (dz && dz.length) l = dz; else if (it === null && dz === null) return null; }
+  return (l || []).map(t => Object.assign(t, { src: 'pv', full: false }));
+}
+let auHost = '';
+async function auGetHost() {
+  if (auHost) return auHost;
+  try { const r = await fetchT('https://api.audius.co', 7000), j = await r.json(), h = (j.data || []).filter(x => String(x).indexOf('https://') === 0); if (h.length) auHost = h[Math.floor(Math.random() * h.length)]; } catch (e) {}
+  return auHost;
+}
+async function audiusSearch(term) {
+  const h = await auGetHost(); if (!h) return null;
+  try {
+    const r = await fetchT(h + '/v1/tracks/search?app_name=Screenroom&limit=20&query=' + encodeURIComponent(term), 8000);
+    if (!r.ok) { auHost = ''; return null; }
+    const j = await r.json();
+    return (j.data || []).filter(x => x && x.id && x.title && x.is_streamable !== false).map(x => ({ id: 'au' + x.id, t: String(x.title), a: String((x.user || {}).name || ''), al: '', img: httpsImg((x.artwork || {})['480x480'] || (x.artwork || {})['150x150']), u: h + '/v1/tracks/' + x.id + '/stream?app_name=Screenroom', src: 'au', full: true }));
+  } catch (e) { auHost = ''; return null; }
+}
+// ---- Spotify (your own Spotify developer app, login with PKCE; playback is controlled on your Spotify app) ----
+const SP_REDIR = location.origin + location.pathname;
+const spCid = () => localStorage.getItem('sp_cid') || '';
+const spConnected = () => !!spCid() && !!lsObj('sp_tok').r;
+const b64u = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function spLogin() {
+  const cid = spCid(); if (!cid) { alert('Paste your Spotify Client ID first.'); return; }
+  const ver = b64u(crypto.getRandomValues(new Uint8Array(48))), ch = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver)));
+  try { localStorage.setItem('sp_verifier', ver); } catch (e) {}
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: cid, response_type: 'code', redirect_uri: SP_REDIR, code_challenge_method: 'S256', code_challenge: ch, state: 'sr', scope: 'user-read-playback-state user-modify-playback-state' });
+}
+async function spBoot() {
+  const u = new URLSearchParams(location.search), code = u.get('code');
+  if (!code || u.get('state') !== 'sr') return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const cid = spCid(), ver = localStorage.getItem('sp_verifier'); if (!cid || !ver) return;
+  try {
+    const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: cid, grant_type: 'authorization_code', code, redirect_uri: SP_REDIR, code_verifier: ver }) }), j = await r.json();
+    if (j.access_token) { localStorage.setItem('sp_tok', JSON.stringify({ a: j.access_token, r: j.refresh_token, e: Date.now() + (j.expires_in - 60) * 1000 })); miniToast('\uD83C\uDFA7 Spotify connected'); } else miniToast('Spotify login failed. Check the Client ID and the Redirect URI.');
+  } catch (e) { miniToast('Spotify login failed.'); }
+}
+async function spToken() {
+  const tk = lsObj('sp_tok'), cid = spCid(); if (!cid || !tk.r) return '';
+  if (tk.a && tk.e > Date.now()) return tk.a;
+  try {
+    const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tk.r, client_id: cid }) });
+    if (!r.ok) return ''; const j = await r.json(), n = { a: j.access_token, r: j.refresh_token || tk.r, e: Date.now() + (j.expires_in - 60) * 1000 };
+    localStorage.setItem('sp_tok', JSON.stringify(n)); return n.a;
+  } catch (e) { return ''; }
+}
+async function spApi(path, opt) {
+  const t = await spToken(); if (!t) return null;
+  try { return await fetch('https://api.spotify.com/v1' + path, Object.assign({}, opt, { headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } })); } catch (e) { return null; }
+}
+async function spSearch(term) {
+  const r = await spApi('/search?type=track&limit=25&q=' + encodeURIComponent(term)); if (!r || !r.ok) return null;
+  try { const j = await r.json(); return ((j.tracks || {}).items || []).filter(x => x && x.uri && x.id).map(x => ({ id: 'sp' + x.id, t: String(x.name), a: (x.artists || []).map(y => y.name).join(', '), al: String((x.album || {}).name || ''), img: httpsImg(((x.album || {}).images || [])[1] ? x.album.images[1].url : ((x.album || {}).images || [])[0] ? x.album.images[0].url : ''), u: '', uri: x.uri, src: 'sp', full: true, sp: 1 })); } catch (e) { return null; }
+}
+function spOpenModal(t) {
+  const m = document.createElement('div'); m.className = 'modal'; m.style.zIndex = 320; m.onclick = e => { if (e.target === m) m.remove(); };
+  m.innerHTML = '<div class="box" style="max-width:380px"><div class="hd"><h2 class="sec">Open in Spotify</h2><button id="spx">\u2715</button></div><p class="meta" dir="auto">' + esc(t.t) + '</p><a href="https://open.spotify.com/track/' + esc(String(t.id).slice(2)) + '" target="_blank" rel="noopener noreferrer"><button style="width:100%">\uD83C\uDFA7 Open in the Spotify app</button></a></div>';
+  document.body.appendChild(m); m.querySelector('#spx').onclick = () => m.remove();
+}
+async function spPlay(list, i) {
+  const t = list[i]; if (!t) return;
+  MU.au.pause(); MU.q = list.slice(0, 100); MU.i = i; MU.sp = true;
+  const uris = MU.q.slice(i).filter(x => x.uri).map(x => x.uri).slice(0, 50);
+  let r = await spApi('/me/player/play', { method: 'PUT', body: JSON.stringify({ uris }) });
+  if (r && r.status === 404) {
+    const dr = await spApi('/me/player/devices'), devs = dr && dr.ok ? ((await dr.json()).devices || []) : [];
+    if (devs.length) r = await spApi('/me/player/play?device_id=' + encodeURIComponent((devs.find(d => d.is_active) || devs[0]).id), { method: 'PUT', body: JSON.stringify({ uris }) });
+  }
+  if (r && (r.ok || r.status === 204)) { MU.spPlaying = true; musicBar(); renderMusic(); return; }
+  MU.sp = false; MU.spPlaying = false;
+  miniToast(r && r.status === 403 ? 'Spotify Premium is needed to control playback from here.' : 'Open the Spotify app on this phone and play anything once, then try again.');
+  spOpenModal(t);
+}
+async function musicSearch(term, ctx) {
+  const spOn = spConnected();
+  const res = await Promise.all([audiusSearch(term), previewSearch(term), spOn ? spSearch(term) : Promise.resolve([])]), au = res[0], pv = res[1], sp = res[2];
+  const rank = { sp: 0, au: 1, pv: 2 }, seen = new Set(), re = /soundtrack|score|motion picture|original|ost/i, cn = ctx ? ctx.toLowerCase() : '';
+  let l = [].concat(sp || [], au || [], pv || []).filter(t => t.id && !seen.has(t.id) && seen.add(t.id));
+  l = l.map((t, k) => ({ t, k, w: rank[t.src] * 10 + (cn ? (re.test(t.al + ' ' + t.t) ? 0 : 2) + ((t.al + ' ' + t.t).toLowerCase().indexOf(cn) >= 0 ? 0 : 1) : 0) })).sort((a, b) => a.w - b.w || a.k - b.k).map(x => x.t);
+  MU.err = !l.length && au === null && pv === null && (!spOn || sp === null) ? 'Could not reach the music services. Check your connection and try again.' : '';
   return l;
 }
-function musicPlay(list, i) { MU.q = list.slice(0, 100); MU.i = i; musicLoad(); }
+async function radioLoad() {
+  MU.radio = [];
+  try {
+    const rs = await Promise.all(['soundtrack', 'film score'].map(tag => fetchT('https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&limit=15&order=clickcount&reverse=true&tag=' + encodeURIComponent(tag), 8000).then(r => r.json()).catch(() => [])));
+    const seen = new Set();
+    MU.radio = [].concat.apply([], rs).filter(x => x && x.url_resolved && String(x.url_resolved).indexOf('https://') === 0 && !seen.has(x.stationuuid) && seen.add(x.stationuuid)).map(x => ({ id: 'rb' + x.stationuuid, t: String(x.name || '').trim() || 'Radio', a: (x.country || 'Radio') + ' \u00B7 live', al: '', img: httpsImg(x.favicon), u: String(x.url_resolved), src: 'rb', full: true, live: true }));
+  } catch (e) {}
+  renderMusic();
+}
+const musicPlaying = () => MU.sp ? MU.spPlaying : !MU.au.paused;
+function musicPlay(list, i) {
+  const t = list[i]; if (!t) return;
+  if (t.sp) { spPlay(list, i); return; }
+  MU.q = list.slice(0, 100); MU.i = Math.min(i, MU.q.length - 1); musicLoad();
+}
 function musicLoad() {
   const t = MU.q[MU.i]; if (!t) return;
+  if (MU.sp && MU.spPlaying) spApi('/me/player/pause', { method: 'PUT' });
+  MU.sp = false; MU.spPlaying = false;
   MU.au.src = t.u; MU.au.play().catch(() => {}); musicBar(); mediaSess(t); renderMusic();
 }
-function musicNext(d) { if (!MU.q.length) return; MU.i = (MU.i + (d || 1) + MU.q.length) % MU.q.length; musicLoad(); }
+function musicNext(d) {
+  if (!MU.q.length) return;
+  if (MU.sp) { spApi('/me/player/' + (d < 0 ? 'previous' : 'next'), { method: 'POST' }); MU.i = (MU.i + (d || 1) + MU.q.length) % MU.q.length; MU.spPlaying = true; musicBar(); return; }
+  MU.i = (MU.i + (d || 1) + MU.q.length) % MU.q.length; musicLoad();
+}
+function musicToggle() {
+  if (MU.sp) { spApi('/me/player/' + (MU.spPlaying ? 'pause' : 'play'), { method: 'PUT' }); MU.spPlaying = !MU.spPlaying; musicBar(); return; }
+  if (MU.au.paused) MU.au.play().catch(() => {}); else MU.au.pause();
+}
 function mediaSess(t) {
   if (!('mediaSession' in navigator) || localStorage.getItem('music_bg') === '0') return;
   try {
@@ -5548,24 +5651,27 @@ function mediaSess(t) {
   } catch (e) {}
 }
 MU.au.onended = () => musicNext(1); MU.au.onplay = () => musicBar(); MU.au.onpause = () => musicBar();
-document.addEventListener('visibilitychange', () => { if (document.hidden && localStorage.getItem('music_bg') === '0') MU.au.pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && localStorage.getItem('music_bg') === '0') { MU.au.pause(); } });
+const artHtml = (t, sz) => t.img ? '<img loading="lazy" src="' + esc(t.img) + '" alt="">' : '<div style="width:' + sz + 'px;height:' + sz + 'px;border-radius:6px;background:#222a39;display:flex;align-items:center;justify-content:center;flex:none">\uD83C\uDFB5</div>';
 function musicBar() {
   let b = document.getElementById('minip'); const t = MU.q[MU.i];
   if (!t) { if (b) b.remove(); document.body.classList.remove('hasmusic'); return; }
   if (!b) { b = document.createElement('div'); b.id = 'minip'; document.body.appendChild(b); }
   document.body.classList.add('hasmusic');
-  b.innerHTML = '<img src="' + esc(t.img) + '" alt=""><div class="mt" id="mopen"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + '</small></div><button id="mprev" aria-label="Previous">\u23EE</button><button id="mplay" aria-label="Play or pause">' + (MU.au.paused ? '\u25B6' : '\u23F8') + '</button><button id="mnext" aria-label="Next">\u23ED</button><button id="mx" aria-label="Close">\u2715</button>';
+  b.innerHTML = artHtml(t, 38) + '<div class="mt" id="mopen"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + '</small></div><button id="mprev" aria-label="Previous">\u23EE</button><button id="mplay" aria-label="Play or pause">' + (musicPlaying() ? '\u23F8' : '\u25B6') + '</button><button id="mnext" aria-label="Next">\u23ED</button><button id="mx" aria-label="Close">\u2715</button>';
   b.querySelector('#mopen').onclick = () => openMusic();
-  b.querySelector('#mprev').onclick = () => musicNext(-1); b.querySelector('#mnext').onclick = () => musicNext(1);
-  b.querySelector('#mplay').onclick = () => { if (MU.au.paused) MU.au.play().catch(() => {}); else MU.au.pause(); };
-  b.querySelector('#mx').onclick = () => { MU.au.pause(); MU.q = []; MU.i = -1; musicBar(); renderMusic(); };
+  b.querySelector('#mprev').onclick = () => musicNext(-1); b.querySelector('#mnext').onclick = () => musicNext(1); b.querySelector('#mplay').onclick = musicToggle;
+  b.querySelector('#mx').onclick = () => { MU.au.pause(); if (MU.sp && MU.spPlaying) spApi('/me/player/pause', { method: 'PUT' }); MU.sp = false; MU.spPlaying = false; MU.q = []; MU.i = -1; musicBar(); renderMusic(); };
 }
 function rowsHtml(list, rm) {
-  const cur = MU.q[MU.i];
-  return list.map((t, i) => '<div class="mrow' + (cur && cur.id === t.id && !MU.au.paused ? ' on' : '') + '" data-i="' + i + '"><img loading="lazy" src="' + esc(t.img) + '" alt=""><div class="mt"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + (t.al ? ' \u00B7 ' + esc(t.al) : '') + '</small></div><button data-a="play" aria-label="Play">\u25B6</button><button data-a="' + (rm ? 'rm' : 'add') + '" aria-label="' + (rm ? 'Remove' : 'Add to a playlist') + '">' + (rm ? '\u2715' : '\uFF0B') + '</button></div>').join('');
+  const cur = MU.q[MU.i], pl = musicPlaying(), LB = { sp: '\uD83C\uDFA7 Spotify (plays on your Spotify app)', au: '\uD83C\uDFB6 Full tracks (Audius)', pv: '\u23F1 30-second previews', rb: '\uD83D\uDCFB Live radio' }; let last = '';
+  return list.map((t, i) => {
+    const h = !rm && t.src && t.src !== last ? '<p class="meta" style="margin:12px 0 2px;font-size:12px">' + (LB[t.src] || '') + '</p>' : ''; last = t.src;
+    return h + '<div class="mrow' + (cur && cur.id === t.id && pl ? ' on' : '') + '" data-i="' + i + '">' + artHtml(t, 44) + '<div class="mt"><b dir="auto">' + esc(t.t) + '</b><small dir="auto">' + esc(t.a) + (t.al ? ' \u00B7 ' + esc(t.al) : '') + '</small></div><button data-a="play" aria-label="Play">\u25B6</button>' + (t.live ? '' : '<button data-a="' + (rm ? 'rm' : 'add') + '" aria-label="' + (rm ? 'Remove' : 'Add to a playlist') + '">' + (rm ? '\u2715' : '\uFF0B') + '</button>') + '</div>';
+  }).join('');
 }
 function bindRows(el, list, onRm) {
-  el.querySelectorAll('.mrow').forEach(r => {
+  el.querySelectorAll('.mrow[data-i]').forEach(r => {
     const i = +r.dataset.i;
     r.querySelector('[data-a="play"]').onclick = () => musicPlay(list, i);
     const b = r.querySelector('[data-a="add"]'), x = r.querySelector('[data-a="rm"]');
@@ -5582,30 +5688,37 @@ function pickPlaylist(t) {
   m.querySelectorAll('[data-n]').forEach(b => b.onclick = () => add(b.dataset.n));
   m.querySelector('#plnew').onclick = () => { const n = (prompt('Playlist name:') || '').trim().slice(0, 30); if (n) add(n); };
 }
+// the Music page (a full page, not a pop-up)
 function openMusic(ctx) {
-  let m = document.getElementById('musicm');
-  if (!m) { m = document.createElement('div'); m.id = 'musicm'; m.className = 'modal'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); }
-  if (ctx) { MU.ctx = ctx; MU.tab = 'search'; MU.res = []; MU.term = ctx + ' soundtrack'; MU.busy = true; musicSearch(MU.term, ctx).then(l => { MU.res = l; MU.busy = false; MU.searched = true; renderMusic(); }); }
+  if (activeView.kind !== 'music') pushHistoryState();
+  activeView = { kind: 'music' }; current = null; updateBackVisibility(); clearHash();
+  document.querySelectorAll('#nav button').forEach(b => b.classList.remove('on'));
+  app.innerHTML = '<div id="musicpage"></div>'; window.scrollTo({ top: 0 });
+  if (ctx) { MU.ctx = ctx; MU.tab = 'search'; MU.res = []; MU.term = ctx + ' soundtrack'; MU.busy = true; MU.searched = false; musicSearch(MU.term, ctx).then(async l => { if (!l.length && !MU.err) { MU.term = ctx; l = await musicSearch(ctx, ctx); } MU.res = l; MU.busy = false; MU.searched = true; renderMusic(); }); }
   renderMusic();
 }
 function renderMusic() {
-  const m = document.getElementById('musicm'); if (!m) return;
-  const tabs = [['search', '\uD83D\uDD0E Search'], ['queue', '\u25B6 Queue (' + MU.q.length + ')'], ['pl', '\uD83D\uDCDA Playlists']], P = getPL();
+  const m = document.getElementById('musicpage'); if (!m) return;
+  const tabs = [['search', '\uD83D\uDD0E Search'], ['queue', '\u25B6 Queue (' + MU.q.length + ')'], ['pl', '\uD83D\uDCDA Playlists'], ['radio', '\uD83D\uDCFB Radio']], P = getPL();
   let body = '', list = [], rm = null;
   if (MU.tab === 'search') {
     list = MU.res;
     body = '<form id="mform" style="display:flex;gap:8px;margin:8px 0"><input id="mq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Song, artist or movie\u2026" value="' + esc(MU.term) + '" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><button id="mgo" type="submit">Search</button></form>' +
-      (MU.ctx ? '<p class="meta">Soundtrack songs for \u201C' + esc(MU.ctx) + '\u201D come first.</p>' : '') + (MU.busy ? '<p class="meta">Searching\u2026</p>' : list.length ? rowsHtml(list) + '<p><button id="mall">\u25B6 Play all</button></p>' : (MU.err ? '<p style="color:#ff8a8a">' + esc(MU.err) + '</p>' : MU.searched ? '<p class="meta">No songs found for \u201C' + esc(MU.term) + '\u201D. Try another search.</p>' : '<p class="meta">Search for a song, an artist or a movie soundtrack.</p>'));
+      (MU.ctx ? '<p class="meta">Soundtrack songs for \u201C' + esc(MU.ctx) + '\u201D come first.</p>' : '') +
+      (MU.busy ? '<p class="meta">Searching\u2026</p>' : list.length ? '<p><button id="mall">\u25B6 Play all</button></p>' + rowsHtml(list) : (MU.err ? '<p style="color:#ff8a8a">' + esc(MU.err) + '</p>' : MU.searched ? '<p class="meta">No songs found for \u201C' + esc(MU.term) + '\u201D. Try another search.</p>' : '<p class="meta">Search for a song, an artist or a movie soundtrack.</p>')) +
+      (spConnected() ? '' : '<p class="meta" style="font-size:12px">\uD83C\uDFA7 Want your Spotify songs here? Connect Spotify in Settings \u2192 Account & data.</p>');
   } else if (MU.tab === 'queue') {
-    list = MU.q; rm = i => { MU.q.splice(i, 1); if (i < MU.i) MU.i--; else if (i === MU.i) { MU.au.pause(); if (MU.q.length) { MU.i = Math.min(MU.i, MU.q.length - 1); musicLoad(); } else { MU.i = -1; musicBar(); } } renderMusic(); };
+    list = MU.q; rm = i => { MU.q.splice(i, 1); if (i < MU.i) MU.i--; else if (i === MU.i) { MU.au.pause(); if (MU.q.length) { MU.i = Math.min(MU.i, MU.q.length - 1); if (!MU.sp) musicLoad(); } else { MU.i = -1; musicBar(); } } renderMusic(); };
     body = list.length ? rowsHtml(list, true) : '<p class="meta">The queue is empty. Play a song or a playlist.</p>';
+  } else if (MU.tab === 'radio') {
+    if (!MU.radio) { radioLoad(); body = '<p class="meta">Loading soundtrack radio stations\u2026</p>'; }
+    else { list = MU.radio; body = list.length ? '<p class="meta">24/7 live stations with film scores and soundtracks.</p>' + rowsHtml(list) : '<p class="meta">No stations could be loaded right now.</p>'; }
   } else {
     const names = Object.keys(P);
     if (MU.open && P[MU.open]) { list = P[MU.open]; rm = i => { const L = getPL(); L[MU.open].splice(i, 1); savePL(L); renderMusic(); }; body = '<p><button id="plback">\u2039 Playlists</button> <b dir="auto">' + esc(MU.open) + '</b></p>' + (list.length ? '<p><button id="plplay">\u25B6 Play</button> <button id="pldel">Delete playlist</button></p>' + rowsHtml(list, true) : '<p class="meta">Empty playlist.</p>'); }
     else body = names.length ? names.map(n => '<div class="mrow" data-n="' + esc(n) + '"><div class="mt" style="cursor:pointer"><b dir="auto">' + esc(n) + '</b><small>' + P[n].length + ' songs</small></div><button data-a="open">Open</button></div>').join('') : '<p class="meta">No playlists yet. Tap \uFF0B on a song to create one.</p>';
   }
-  m.innerHTML = '<div class="box" style="max-width:600px"><div class="hd"><h2 class="sec">\uD83C\uDFB5 Music</h2><button id="mclose">\u2715</button></div><div class="pfbar">' + tabs.map(t => '<button data-t="' + t[0] + '" class="' + (MU.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body + '</div>';
-  m.querySelector('#mclose').onclick = () => m.remove();
+  m.innerHTML = '<div style="max-width:720px;margin:0 auto"><div class="hd"><h2 class="sec">\uD83C\uDFB5 Music</h2>' + (spConnected() ? '<span class="meta">\uD83C\uDFA7 Spotify connected</span>' : '') + '</div><div class="pfbar" style="flex-wrap:wrap">' + tabs.map(t => '<button data-t="' + t[0] + '" class="' + (MU.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body + '</div>';
   m.querySelectorAll('.pfbar button').forEach(b => b.onclick = () => { MU.tab = b.dataset.t; MU.open = ''; renderMusic(); });
   bindRows(m, list, rm);
   const go = async () => { const v = m.querySelector('#mq').value.trim(); if (!v) return; try { document.activeElement.blur(); } catch (e) {} MU.term = v; MU.ctx = ''; MU.busy = true; renderMusic(); MU.res = await musicSearch(v, ''); MU.busy = false; MU.searched = true; renderMusic(); };
@@ -5616,13 +5729,20 @@ function renderMusic() {
   const pp = m.querySelector('#plplay'); if (pp) pp.onclick = () => musicPlay(P[MU.open], 0);
   const pd = m.querySelector('#pldel'); if (pd) pd.onclick = () => { if (!confirm('Delete this playlist?')) return; const L = getPL(); delete L[MU.open]; savePL(L); MU.open = ''; renderMusic(); };
 }
+function spotifySection() {
+  const on = spConnected();
+  return '<div class="row"><h2 class="sec">\uD83C\uDFA7 Spotify</h2><p class="meta">Play full Spotify songs from the Music page. Playback happens in your Spotify app (Spotify Premium needed; free accounts can still open songs in Spotify). Setup, once: create a free app at developer.spotify.com/dashboard, add this exact Redirect URI, then paste its Client ID here and tap Connect.</p>' +
+    '<div class="setgrp"><div class="uirow"><span>Redirect URI</span><b style="font-family:monospace;font-size:12px;word-break:break-all">' + esc(SP_REDIR) + '</b></div></div>' +
+    '<input id="spcid" placeholder="Spotify Client ID" value="' + esc(spCid()) + '" autocapitalize="off" autocorrect="off" style="width:100%;max-width:460px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)">' +
+    '<div class="acts" style="margin-top:8px"><button id="spsave">Save</button><button id="spconn">' + (on ? 'Reconnect' : 'Connect') + '</button>' + (on ? '<button id="spoff">Disconnect</button>' : '') + '</div><p class="meta setmsg">' + (on ? '\u2705 Connected.' : 'Not connected.') + '</p></div>';
+}
 function bindSndSec() {
   const d = document.getElementById('sndsec'); if (!d || !current) return;
   const nm = current.name;
   d.ontoggle = async () => {
     if (!d.open || d.dataset.l) return; d.dataset.l = '1';
     const box = document.getElementById('sndlist'); if (!box) return; box.innerHTML = '<p class="meta">Searching\u2026</p>';
-    const l = (await musicSearch(nm + ' soundtrack', nm)).slice(0, 8);
+    let l0 = await musicSearch(nm + ' soundtrack', nm); if (!l0.length) l0 = await musicSearch(nm, nm); const l = l0.slice(0, 8);
     if (!document.getElementById('sndlist')) return;
     box.innerHTML = l.length ? rowsHtml(l) + '<p><button id="sndall">\u25B6 Play all</button> <button id="sndmore">Open the music player</button></p><p class="meta" style="font-size:12px">30-second previews.</p>' : '<p class="meta">No songs found for this title.</p>';
     if (l.length) { bindRows(box, l); box.querySelector('#sndall').onclick = () => musicPlay(l, 0); box.querySelector('#sndmore').onclick = () => openMusic(nm); }
@@ -5952,7 +6072,7 @@ function settingsPanes() {
     <div class="acts" style="margin-top:12px"><button id="nw_refresh">Refresh now</button><button id="nw_clear">Clear saved news</button></div>
     <p id="nw_status" class="meta setmsg"></p>${msg}
     <p class="meta" style="font-size:12px">Articles come from the sites’ public RSS feeds through a free public RSS converter (rss2json, then allorigins as a backup), so those services can see which feed you read. The release radar and your series use TMDB only. News is kept for 30 minutes.</p></div>`;
-  const data = discordSection + profilesSection() + syncSection() + `<div class="row"><h2 class="sec">Backup & Key Management</h2>
+  const data = discordSection + profilesSection() + syncSection() + spotifySection() + `<div class="row"><h2 class="sec">Backup & Key Management</h2>
     ${isSharedKey ? `<div style="background:rgba(255,180,50,0.12);border:1px solid rgba(255,180,50,0.45);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:#ffd080;line-height:1.45">
       ⚠️ <b>Warning — Shared Temporary Key Active:</b> You are currently using the shared temporary TMDB API key. Because this key is shared across temporary/Discord sessions, it may hit rate limits. It is strongly recommended to replace it with your own personal key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">themoviedb.org</a>.
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
@@ -6022,7 +6142,9 @@ function bindSettings(t) {
   if (gid('synccopy')) gid('synccopy').onclick = async () => { try { await navigator.clipboard.writeText(syncCode()); gid('synccopy').textContent = 'Copied'; } catch (e) { prompt('Your sync code:', syncCode()); } };
   if (gid('syncoff')) gid('syncoff').onclick = () => { syncStop(); try { localStorage.removeItem('sync_code'); localStorage.removeItem('sync_known'); localStorage.removeItem('sync_log'); } catch (e) {} syncSay(''); settingsView('data'); };
   const rgn = document.getElementById('region'); if (rgn) rgn.onchange = () => { try { localStorage.setItem('region', rgn.value); } catch (e) {} cache.clear(); say('Saved. It applies the next time you open Home.'); };
-  const ssn = document.getElementById('seasonal'); if (ssn) ssn.onchange = () => { try { localStorage.setItem('seasonal', ssn.checked ? '1' : '0'); localStorage.removeItem('season_done'); } catch (e) {} if (ssn.checked) applySeasonal(); say('Saved.'); };
+  if (gid('spsave')) gid('spsave').onclick = () => { try { localStorage.setItem('sp_cid', gid('spcid').value.trim()); } catch (e) {} say('Saved.'); };
+  if (gid('spconn')) gid('spconn').onclick = () => { try { localStorage.setItem('sp_cid', gid('spcid').value.trim()); } catch (e) {} spLogin(); };
+  if (gid('spoff')) gid('spoff').onclick = () => { try { localStorage.removeItem('sp_tok'); } catch (e) {} settingsView('data'); };  const ssn = document.getElementById('seasonal'); if (ssn) ssn.onchange = () => { try { localStorage.setItem('seasonal', ssn.checked ? '1' : '0'); localStorage.removeItem('season_done'); } catch (e) {} if (ssn.checked) applySeasonal(); say('Saved.'); };
   if (gid('profnew')) gid('profnew').onclick = () => { const n = (prompt('Name of the new profile:') || '').trim().slice(0, 20); if (n) profNew(n); };
   document.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { if (b.dataset.a === 'del') profDel(b.dataset.pf); else profSwitch(b.dataset.pf); });  const hob = document.getElementById('hordbox');
   if (hob) {
@@ -6506,7 +6628,7 @@ async function watch(type, id, res = {}, fromBack = false) {
   epRedraw = null;
   clearInterval(nextTimer);
   updateFavicon(true);
-  if (localStorage.getItem('music_keep') !== '1') MU.au.pause();
+  if (localStorage.getItem('music_keep') !== '1') { MU.au.pause(); if (MU.sp && MU.spPlaying) { MU.spPlaying = false; spApi('/me/player/pause', { method: 'PUT' }); } }
   app.innerHTML = '<div class="player sk"></div>';
   try {
     const [d, creditsData, releaseData] = await Promise.all([
@@ -7066,6 +7188,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '88', c: ['Music is now a full page (🎵 at the top, Ctrl+K → Music, or the 🎵 Soundtrack button on a title page) instead of a pop-up, with tabs for Search, Queue, Playlists and a new 📻 Radio tab of 24/7 soundtrack and film-score stations. Search now finds full-length songs (Audius) as well as 30-second previews, and shows which is which. Spotify: in Settings → Account & data you can connect your own Spotify developer app (Client ID); then your Spotify catalog appears at the top of the results and plays on your Spotify app (Premium needed; otherwise it opens the song in Spotify). The mini player controls it too.'] },
   { v: '87', c: ['Music search fixes: pressing Search or the keyboard’s search key now always runs the search and hides the keyboard so the results are visible. If the main music service cannot be reached, the app tries a second one automatically, and it now tells you clearly when nothing was found or when there is no connection. Infinite scrolling: the Movies and Series tabs (with or without filters) and search results now keep loading more titles as you scroll down.'] },
   { v: '86', c: ['New 🎵 Music player: tap 🎵 at the top (or Ctrl+K → Music) to search for any song, artist or movie soundtrack, from anywhere in the app. Songs play in a mini player at the bottom, keep playing in the background and show on your lock screen with play, next and previous (you can turn this off in Settings → General). Open a movie or series and the 🎵 Soundtrack section (and button) lists the songs from that title first. Add songs to playlists with ＋, and play whole playlists. Songs are 30-second previews, and the player moves to the next one automatically. Also new: 📌 Pin a title to Home (button next to the tags), a binge calculator on series pages (how much to watch per day to finish by a date), Smart lists (My list → ⋯ Tools: lists that fill themselves from rules like “unwatched sci-fi under 2 h”), XP and levels from Couch Rookie to Legend (top of My list), and a new game: Blur poster (guess the movie while the poster sharpens). The progress bars in Sagas now show correctly.'] },
   { v: '85', c: ['New 🎵 Soundtrack button on title pages: one tap opens a search for the movie or series soundtrack on Spotify, YouTube, YouTube Music, Apple Music or Deezer (it opens in your music app if you have it).'] },
@@ -7309,7 +7432,7 @@ loadBlocked().then(async () => {
       return;
     }
   }
-  home(); challengeCheck(); listLinkCheck();
+  spBoot(); home(); challengeCheck(); listLinkCheck();
 });
 </script>
 <script>
