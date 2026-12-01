@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '89';
+const APP_VERSION = '90';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -6599,39 +6599,67 @@ document.addEventListener('click', ev => {
   if (!ev.target.closest('.search-wrap')) searchDrop.classList.remove('open');
 });
 
-// v89: many more player sources (French / subtitles). Domains of free embed hosts change often: use the "Custom" source for any new one.
+// v89/v90: many player sources (French / subtitles). Free embed domains die or move often: the 🩺 Test button checks which are reachable from YOUR network and picks a working domain; "Custom" takes any URL.
 const PROVS = [
   ['vidyst', 'Vidy.st (Primary)'],
   ['frembed', '🇫🇷 Frembed (VF / VOSTFR)'],
-  ['vidsrcxyz', 'Vidsrc.xyz (FR subtitles, HD)'],
+  ['vidsrcxyz', 'Vidsrc (FR subtitles)'],
   ['vidlink', 'VidLink (HD, subtitles)'],
   ['vidfast', 'VidFast (HD, subtitles)'],
   ['videasy', 'Videasy (HD, multi-audio)'],
+  ['vidking', 'VidKing (HD)'],
+  ['vidcore', 'VidCore (HD)'],
   ['vidsrccc', 'Vidsrc.cc (HD)'],
+  ['embedsu', 'Embed.su'],
   ['multiembed', 'Multiembed (Multi-sub)'],
   ['vidsrc', 'Vidsrc.to (Alt)'],
-  ['twoembed', '2Embed'],
   ['autoembed', 'AutoEmbed'],
   ['moviesapi', 'MoviesAPI'],
   ['custom', '⚙ Custom source (my URL)']
 ];
+const PROV_HOSTS = {
+  vidyst: ['vidy.st'], frembed: ['frembed.uno', 'frembed.click', 'frembed.one', 'frembed.xyz'],
+  vidsrcxyz: ['vidsrc.xyz', 'vidsrc.sh', 'vidsrcme.ru', 'vidsrcme.su', 'vidsrc-embed.ru', 'vsembed.ru'],
+  vidlink: ['vidlink.pro'], vidfast: ['vidfast.pro', 'vidfast.in', 'vidfast.io'], videasy: ['player.videasy.net'],
+  vidking: ['www.vidking.net'], vidcore: ['vidcore.org'], vidsrccc: ['vidsrc.cc'], embedsu: ['www.embed.su', 'embed.su'],
+  multiembed: ['multiembed.mov'], vidsrc: ['vidsrc.to'], autoembed: ['player.autoembed.cc'], moviesapi: ['moviesapi.to', 'moviesapi.club']
+};
+const lsJ = k => { try { const o = JSON.parse(localStorage.getItem(k) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+const provHost = id => (lsJ('prov_host')[id]) || (PROV_HOSTS[id] || [''])[0];
 function isProv(x) { return PROVS.some(p => p[0] === x); }
-const provOptions = cur => PROVS.map(p => `<option value="${p[0]}"${cur === p[0] ? ' selected' : ''}>${esc(p[1])}</option>`).join('');
+const provOptions = cur => { const ok = lsJ('prov_ok'); return PROVS.map(p => `<option value="${p[0]}"${cur === p[0] ? ' selected' : ''}>${ok[p[0]] === 1 ? '✅ ' : ok[p[0]] === 0 ? '❌ ' : ''}${esc(p[1])}</option>`).join(''); };
+function probeHost(h) {
+  return new Promise(res => {
+    const c = new AbortController(), t = setTimeout(() => { try { c.abort(); } catch (e) {} res(false); }, 6000);
+    fetch('https://' + h + '/', { mode: 'no-cors', cache: 'no-store', signal: c.signal }).then(() => { clearTimeout(t); res(true); }).catch(() => { clearTimeout(t); res(false); });
+  });
+}
+async function probeProvs() {
+  const hosts = {}, oks = {};
+  await Promise.all(Object.keys(PROV_HOSTS).map(async id => {
+    const r = await Promise.all(PROV_HOSTS[id].map(probeHost)), i = r.indexOf(true);
+    oks[id] = i >= 0 ? 1 : 0; if (i >= 0) hosts[id] = PROV_HOSTS[id][i];
+  }));
+  try { localStorage.setItem('prov_host', JSON.stringify(hosts)); localStorage.setItem('prov_ok', JSON.stringify(oks)); } catch (e) {}
+  return oks;
+}
 function getEmbedUrl(prov, type, id, s, e, t) {
   const prog = t > 0 ? `&progress=${t}` : '';
-  const L = String(lang || 'en-US').slice(0, 2), mv = type === 'movie';
+  const L = String(lang || 'en-US').slice(0, 2), mv = type === 'movie', H = provHost(prov);
   switch (prov) {
-    case 'vidsrc': return mv ? `https://vidsrc.to/embed/movie/${id}` : `https://vidsrc.to/embed/tv/${id}/${s}/${e}`;
-    case 'multiembed': return mv ? `https://multiembed.mov/?video_id=${id}&tmdb=1` : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${s}&e=${e}`;
-    case 'frembed': return mv ? `https://frembed.icu/api/film.php?id=${id}` : `https://frembed.icu/api/serie.php?id=${id}&sa=${s}&epi=${e}`;
-    case 'vidsrcxyz': return mv ? `https://vidsrc.xyz/embed/movie?tmdb=${id}&ds_lang=${L}` : `https://vidsrc.xyz/embed/tv?tmdb=${id}&season=${s}&episode=${e}&ds_lang=${L}`;
-    case 'vidlink': return mv ? `https://vidlink.pro/movie/${id}?primaryColor=ff7a45&autoplay=false` : `https://vidlink.pro/tv/${id}/${s}/${e}?primaryColor=ff7a45&autoplay=false&nextbutton=true`;
-    case 'vidfast': return mv ? `https://vidfast.pro/movie/${id}?theme=FF7A45` : `https://vidfast.pro/tv/${id}/${s}/${e}?theme=FF7A45&nextButton=true`;
-    case 'videasy': return mv ? `https://player.videasy.net/movie/${id}?color=ff7a45` : `https://player.videasy.net/tv/${id}/${s}/${e}?color=ff7a45&nextEpisode=true&episodeSelector=true`;
-    case 'vidsrccc': return mv ? `https://vidsrc.cc/v2/embed/movie/${id}` : `https://vidsrc.cc/v2/embed/tv/${id}/${s}/${e}`;
-    case 'twoembed': return mv ? `https://www.2embed.cc/embed/${id}` : `https://www.2embed.cc/embedtv/${id}&s=${s}&e=${e}`;
-    case 'autoembed': return mv ? `https://player.autoembed.cc/embed/movie/${id}` : `https://player.autoembed.cc/embed/tv/${id}/${s}/${e}`;
-    case 'moviesapi': return mv ? `https://moviesapi.club/movie/${id}` : `https://moviesapi.club/tv/${id}-${s}-${e}`;
+    case 'vidsrc': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/tv/${id}/${s}/${e}`;
+    case 'multiembed': return mv ? `https://${H}/?video_id=${id}&tmdb=1` : `https://${H}/?video_id=${id}&tmdb=1&s=${s}&e=${e}`;
+    case 'frembed': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/serie/${id}?sa=${s}&epi=${e}`;
+    case 'vidsrcxyz': return mv ? `https://${H}/embed/movie/${id}?ds_lang=${L}` : `https://${H}/embed/tv/${id}/${s}-${e}?ds_lang=${L}`;
+    case 'vidlink': return mv ? `https://${H}/movie/${id}?primaryColor=ff7a45&autoplay=false` : `https://${H}/tv/${id}/${s}/${e}?primaryColor=ff7a45&autoplay=false&nextbutton=true`;
+    case 'vidfast': return mv ? `https://${H}/movie/${id}?theme=FF7A45` : `https://${H}/tv/${id}/${s}/${e}?theme=FF7A45&nextButton=true`;
+    case 'videasy': return mv ? `https://${H}/movie/${id}?color=ff7a45` : `https://${H}/tv/${id}/${s}/${e}?color=ff7a45&nextEpisode=true&episodeSelector=true`;
+    case 'vidking': return mv ? `https://${H}/embed/movie/${id}?color=ff7a45` : `https://${H}/embed/tv/${id}/${s}/${e}?color=ff7a45&nextEpisode=true&episodeSelector=true`;
+    case 'vidcore': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/tv/${id}/${s}/${e}`;
+    case 'vidsrccc': return mv ? `https://${H}/v2/embed/movie/${id}` : `https://${H}/v2/embed/tv/${id}/${s}/${e}`;
+    case 'embedsu': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/tv/${id}/${s}/${e}`;
+    case 'autoembed': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/tv/${id}/${s}/${e}`;
+    case 'moviesapi': return mv ? `https://${H}/movie/${id}` : `https://${H}/tv/${id}-${s}-${e}`;
     case 'custom': {
       let u = ''; try { u = localStorage.getItem('custom_prov_url') || ''; } catch (x) {}
       if (/^https:\/\//i.test(u)) return u.replace(/\{type\}/g, type).replace(/\{id\}/g, id).replace(/\{s\}/g, s || 1).replace(/\{e\}/g, e || 1).replace(/\{lang\}/g, L);
@@ -6726,6 +6754,7 @@ async function watch(type, id, res = {}, fromBack = false) {
         <select id="provsel">
           ${provOptions(playerProv)}
         </select>
+        <button id="provtest" title="Check which sources are reachable from your network">🩺 Test</button>
         <button id="nextprov" title="This source does not work or has no French? Try the next one">🔁 Next source</button>
         <button id="copylink" title="Copy shareable link">🔗 Copy Deep Link</button>
         <button id="customposterbtn" title="Override poster image">🖼 Custom Poster</button>
@@ -6815,9 +6844,16 @@ async function watch(type, id, res = {}, fromBack = false) {
       if (party.active && party.role === 'host') { party.lastTimeAt = 0; broadcastPartyState(true, true); partyCountdown(pt); }
     };
 
+    document.getElementById('provtest').onclick = async ev => {
+      const b = ev.currentTarget; b.disabled = true; b.textContent = '🩺 Testing…';
+      const o = await probeProvs(), ps = document.getElementById('provsel');
+      if (ps) ps.innerHTML = provOptions(ps.value);
+      const n = Object.keys(o).filter(k => o[k]).length;
+      b.disabled = false; b.textContent = `🩺 ${n}/${Object.keys(o).length} reachable`;
+    };
     document.getElementById('nextprov').onclick = () => {
       const ps = document.getElementById('provsel'); if (!ps) return;
-      const ids = PROVS.map(x => x[0]).filter(x => x !== 'custom'), i = ids.indexOf(ps.value);
+      const bad = lsJ('prov_ok'); let ids = PROVS.map(x => x[0]).filter(x => x !== 'custom' && bad[x] !== 0); if (!ids.length) ids = PROVS.map(x => x[0]).filter(x => x !== 'custom'); const i = ids.indexOf(ps.value);
       ps.value = ids[(i + 1) % ids.length]; ps.onchange({ target: ps });
     };
     document.getElementById('copylink').onclick = async ev => {
@@ -7228,6 +7264,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '90', c: ['Player sources fixed: several v89 sources used outdated addresses (Frembed moved to frembed.uno, Vidsrc and MoviesAPI changed paths, 2Embed needs IMDb ids so it was removed). Added VidKing, VidCore and Embed.su. New 🩺 Test button above the player: it checks which sources can be reached from your network (✅ / ❌ in the menu) and automatically picks a working domain for each. 🔁 Next source now skips the ❌ ones.'] },
   { v: '89', c: ['Many more player sources (menu above the player): Frembed (French VF / VOSTFR), Vidsrc.xyz (opens with French subtitles when the app is in French), VidLink, VidFast, Videasy, Vidsrc.cc, 2Embed, AutoEmbed, MoviesAPI, plus a Custom source where you paste any player URL with {type} {id} {s} {e}. New 🔁 Next source button to try the next one in one tap. Each title remembers the source you picked. In a Watch Party the host’s source applies to everyone.'] },
   { v: '88', c: ['Music is now a full page (🎵 at the top, Ctrl+K → Music, or the 🎵 Soundtrack button on a title page) instead of a pop-up, with tabs for Search, Queue, Playlists and a new 📻 Radio tab of 24/7 soundtrack and film-score stations. Search now finds full-length songs (Audius) as well as 30-second previews, and shows which is which. Spotify: in Settings → Account & data you can connect your own Spotify developer app (Client ID); then your Spotify catalog appears at the top of the results and plays on your Spotify app (Premium needed; otherwise it opens the song in Spotify). The mini player controls it too.'] },
   { v: '87', c: ['Music search fixes: pressing Search or the keyboard’s search key now always runs the search and hides the keyboard so the results are visible. If the main music service cannot be reached, the app tries a second one automatically, and it now tells you clearly when nothing was found or when there is no connection. Infinite scrolling: the Movies and Series tabs (with or without filters) and search results now keep loading more titles as you scroll down.'] },
