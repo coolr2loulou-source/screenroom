@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '88';
+const APP_VERSION = '89';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -738,7 +738,7 @@ function renderBoard(g) {
 }
 function handleGameMsg(m) {
   if (m.op === 'react') { showReact(m.emoji); return; }
-  if (m.op === 'provreq') { if (party.role === 'host' && ['vidyst', 'multiembed', 'vidsrc'].includes(m.prov)) { const ps = document.getElementById('provsel'); if (ps) { ps.value = m.prov; ps.onchange({ target: ps }); } } return; }
+  if (m.op === 'provreq') { if (party.role === 'host' && isProv(m.prov)) { const ps = document.getElementById('provsel'); if (ps) { ps.value = m.prov; ps.onchange({ target: ps }); } } return; }
   if (m.op === 'voicehost') { appendChatMessage({ sys: true, text: '🎙 The host joined voice chat. Tap 🎙 to join.' }, true); return; }
   if (typeof m.op === 'string' && m.op.indexOf('hub') === 0) { hubMsg(m); return; }
   if (typeof m.op === 'string' && m.op.indexOf('tour') === 0) { tourMsg(m); return; }
@@ -3724,7 +3724,7 @@ function partyGo(ms) {
 function applyGo(m) {
   if (!current || party.role !== 'guest') return;
   const t = Math.max(0, Math.floor(+m.t || 0)), ms = Math.min(15000, Math.max(2000, +m.ms || 7000));
-  if (m.prov && ['vidyst', 'multiembed', 'vidsrc'].includes(m.prov)) { playerProv = m.prov; const ps = document.getElementById('provsel'); if (ps) ps.value = playerProv; }
+  if (m.prov && isProv(m.prov)) { playerProv = m.prov; const ps = document.getElementById('provsel'); if (ps) ps.value = playerProv; }
   if (String(current.id) !== String(m.id) || current.type !== m.mediaType) watch(m.mediaType, m.id, { s: m.s, e: m.e, t }, true);
   else {
     if (current.type === 'tv') { current.s = m.s; current.e = m.e; const en = document.getElementById('epnow'); if (en) en.textContent = `Now playing: S${m.s} E${m.e}`; if (epRedraw) epRedraw(); }
@@ -3753,7 +3753,7 @@ function applyHostSync(msg) {
     return;
   }
   // Switch provider if needed
-  if (msg.prov && ['vidyst', 'multiembed', 'vidsrc'].includes(msg.prov) && playerProv !== msg.prov) {
+  if (msg.prov && isProv(msg.prov) && playerProv !== msg.prov) {
     playerProv = msg.prov;
     const ps = document.getElementById('provsel');
     if (ps) ps.value = playerProv;
@@ -6599,15 +6599,45 @@ document.addEventListener('click', ev => {
   if (!ev.target.closest('.search-wrap')) searchDrop.classList.remove('open');
 });
 
+// v89: many more player sources (French / subtitles). Domains of free embed hosts change often: use the "Custom" source for any new one.
+const PROVS = [
+  ['vidyst', 'Vidy.st (Primary)'],
+  ['frembed', '🇫🇷 Frembed (VF / VOSTFR)'],
+  ['vidsrcxyz', 'Vidsrc.xyz (FR subtitles, HD)'],
+  ['vidlink', 'VidLink (HD, subtitles)'],
+  ['vidfast', 'VidFast (HD, subtitles)'],
+  ['videasy', 'Videasy (HD, multi-audio)'],
+  ['vidsrccc', 'Vidsrc.cc (HD)'],
+  ['multiembed', 'Multiembed (Multi-sub)'],
+  ['vidsrc', 'Vidsrc.to (Alt)'],
+  ['twoembed', '2Embed'],
+  ['autoembed', 'AutoEmbed'],
+  ['moviesapi', 'MoviesAPI'],
+  ['custom', '⚙ Custom source (my URL)']
+];
+function isProv(x) { return PROVS.some(p => p[0] === x); }
+const provOptions = cur => PROVS.map(p => `<option value="${p[0]}"${cur === p[0] ? ' selected' : ''}>${esc(p[1])}</option>`).join('');
 function getEmbedUrl(prov, type, id, s, e, t) {
   const prog = t > 0 ? `&progress=${t}` : '';
-  if (prov === 'vidsrc') {
-    return type === 'movie' ? `https://vidsrc.to/embed/movie/${id}` : `https://vidsrc.to/embed/tv/${id}/${s}/${e}`;
+  const L = String(lang || 'en-US').slice(0, 2), mv = type === 'movie';
+  switch (prov) {
+    case 'vidsrc': return mv ? `https://vidsrc.to/embed/movie/${id}` : `https://vidsrc.to/embed/tv/${id}/${s}/${e}`;
+    case 'multiembed': return mv ? `https://multiembed.mov/?video_id=${id}&tmdb=1` : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${s}&e=${e}`;
+    case 'frembed': return mv ? `https://frembed.icu/api/film.php?id=${id}` : `https://frembed.icu/api/serie.php?id=${id}&sa=${s}&epi=${e}`;
+    case 'vidsrcxyz': return mv ? `https://vidsrc.xyz/embed/movie?tmdb=${id}&ds_lang=${L}` : `https://vidsrc.xyz/embed/tv?tmdb=${id}&season=${s}&episode=${e}&ds_lang=${L}`;
+    case 'vidlink': return mv ? `https://vidlink.pro/movie/${id}?primaryColor=ff7a45&autoplay=false` : `https://vidlink.pro/tv/${id}/${s}/${e}?primaryColor=ff7a45&autoplay=false&nextbutton=true`;
+    case 'vidfast': return mv ? `https://vidfast.pro/movie/${id}?theme=FF7A45` : `https://vidfast.pro/tv/${id}/${s}/${e}?theme=FF7A45&nextButton=true`;
+    case 'videasy': return mv ? `https://player.videasy.net/movie/${id}?color=ff7a45` : `https://player.videasy.net/tv/${id}/${s}/${e}?color=ff7a45&nextEpisode=true&episodeSelector=true`;
+    case 'vidsrccc': return mv ? `https://vidsrc.cc/v2/embed/movie/${id}` : `https://vidsrc.cc/v2/embed/tv/${id}/${s}/${e}`;
+    case 'twoembed': return mv ? `https://www.2embed.cc/embed/${id}` : `https://www.2embed.cc/embedtv/${id}&s=${s}&e=${e}`;
+    case 'autoembed': return mv ? `https://player.autoembed.cc/embed/movie/${id}` : `https://player.autoembed.cc/embed/tv/${id}/${s}/${e}`;
+    case 'moviesapi': return mv ? `https://moviesapi.club/movie/${id}` : `https://moviesapi.club/tv/${id}-${s}-${e}`;
+    case 'custom': {
+      let u = ''; try { u = localStorage.getItem('custom_prov_url') || ''; } catch (x) {}
+      if (/^https:\/\//i.test(u)) return u.replace(/\{type\}/g, type).replace(/\{id\}/g, id).replace(/\{s\}/g, s || 1).replace(/\{e\}/g, e || 1).replace(/\{lang\}/g, L);
+    }
   }
-  if (prov === 'multiembed') {
-    return type === 'movie' ? `https://multiembed.mov/?video_id=${id}&tmdb=1` : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${s}&e=${e}`;
-  }
-  return type === 'movie'
+  return mv
     ? `https://vidy.st/movie/${id}?color=FF7A45${prog}`
     : `https://vidy.st/tv/${id}/${s}/${e}?color=FF7A45&nextEpisode=true&episodeSelector=true${prog}`;
 }
@@ -6642,7 +6672,7 @@ async function watch(type, id, res = {}, fromBack = false) {
     const mins = type === 'movie' ? d.runtime : (d.episode_run_time && d.episode_run_time[0]);
     const dur = mins ? (mins >= 60 ? Math.floor(mins / 60) + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '') : mins + 'm') : '';
     const seasonsTxt = type === 'tv' && d.number_of_seasons ? ` · ${d.number_of_seasons} season${d.number_of_seasons > 1 ? 's' : ''}` : '';
-    { const pm = getProvMap()[type + '/' + id]; if (pm && !party.active && ['vidyst', 'multiembed', 'vidsrc'].includes(pm)) playerProv = pm; }
+    { const pm = getProvMap()[type + '/' + id]; if (pm && !party.active && isProv(pm)) playerProv = pm; }
     const s = res.s || 1, e = res.e || 1, t = res.t || 0;
     current = { type, id, name, poster: d.poster_path, s, e, seasons: d.number_of_seasons, vote: d.vote_average || 0, date: d.release_date || d.first_air_date || '' };
     posterThemeApply(current.poster);
@@ -6694,10 +6724,9 @@ async function watch(type, id, res = {}, fromBack = false) {
       <div class="player-bar">
         <label class="meta" style="margin:0">Source:</label>
         <select id="provsel">
-          <option value="vidyst"${playerProv === 'vidyst' ? ' selected' : ''}>Vidy.st (Primary)</option>
-          <option value="multiembed"${playerProv === 'multiembed' ? ' selected' : ''}>Multiembed (Multi-sub)</option>
-          <option value="vidsrc"${playerProv === 'vidsrc' ? ' selected' : ''}>Vidsrc (Alt)</option>
+          ${provOptions(playerProv)}
         </select>
+        <button id="nextprov" title="This source does not work or has no French? Try the next one">🔁 Next source</button>
         <button id="copylink" title="Copy shareable link">🔗 Copy Deep Link</button>
         <button id="customposterbtn" title="Override poster image">🖼 Custom Poster</button>
       </div>
@@ -6773,6 +6802,12 @@ async function watch(type, id, res = {}, fromBack = false) {
     }
     document.getElementById('provsel').onchange = ev => {
       if (party.active && party.role === 'guest') { const want = ev.target.value; ev.target.value = playerProv; sendGame({ op: 'provreq', prov: want }); return; }
+      if (ev.target.value === 'custom') {
+        let cu = ''; try { cu = localStorage.getItem('custom_prov_url') || ''; } catch (x) {}
+        const nu = prompt('Player URL (https). Use {type} {id} {s} {e} {lang}.\nExample: https://vidlink.pro/{type}/{id}/{s}/{e}', cu || 'https://');
+        if (nu === null || !/^https:\/\//i.test(nu.trim()) || nu.trim().length < 12) { ev.target.value = playerProv; return; }
+        try { localStorage.setItem('custom_prov_url', nu.trim()); } catch (x) {}
+      }
       playerProv = ev.target.value;
       try { localStorage.setItem('player_prov', playerProv); const pm = getProvMap(); pm[current.type + '/' + current.id] = playerProv; localStorage.setItem('provmap', JSON.stringify(pm)); } catch (e) {}
       const pt = party.active && party.role === 'host' ? Math.floor(party.lastTime || 0) : 0;
@@ -6780,6 +6815,11 @@ async function watch(type, id, res = {}, fromBack = false) {
       if (party.active && party.role === 'host') { party.lastTimeAt = 0; broadcastPartyState(true, true); partyCountdown(pt); }
     };
 
+    document.getElementById('nextprov').onclick = () => {
+      const ps = document.getElementById('provsel'); if (!ps) return;
+      const ids = PROVS.map(x => x[0]).filter(x => x !== 'custom'), i = ids.indexOf(ps.value);
+      ps.value = ids[(i + 1) % ids.length]; ps.onchange({ target: ps });
+    };
     document.getElementById('copylink').onclick = async ev => {
       const url = location.href;
       try {
@@ -7188,6 +7228,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '89', c: ['Many more player sources (menu above the player): Frembed (French VF / VOSTFR), Vidsrc.xyz (opens with French subtitles when the app is in French), VidLink, VidFast, Videasy, Vidsrc.cc, 2Embed, AutoEmbed, MoviesAPI, plus a Custom source where you paste any player URL with {type} {id} {s} {e}. New 🔁 Next source button to try the next one in one tap. Each title remembers the source you picked. In a Watch Party the host’s source applies to everyone.'] },
   { v: '88', c: ['Music is now a full page (🎵 at the top, Ctrl+K → Music, or the 🎵 Soundtrack button on a title page) instead of a pop-up, with tabs for Search, Queue, Playlists and a new 📻 Radio tab of 24/7 soundtrack and film-score stations. Search now finds full-length songs (Audius) as well as 30-second previews, and shows which is which. Spotify: in Settings → Account & data you can connect your own Spotify developer app (Client ID); then your Spotify catalog appears at the top of the results and plays on your Spotify app (Premium needed; otherwise it opens the song in Spotify). The mini player controls it too.'] },
   { v: '87', c: ['Music search fixes: pressing Search or the keyboard’s search key now always runs the search and hides the keyboard so the results are visible. If the main music service cannot be reached, the app tries a second one automatically, and it now tells you clearly when nothing was found or when there is no connection. Infinite scrolling: the Movies and Series tabs (with or without filters) and search results now keep loading more titles as you scroll down.'] },
   { v: '86', c: ['New 🎵 Music player: tap 🎵 at the top (or Ctrl+K → Music) to search for any song, artist or movie soundtrack, from anywhere in the app. Songs play in a mini player at the bottom, keep playing in the background and show on your lock screen with play, next and previous (you can turn this off in Settings → General). Open a movie or series and the 🎵 Soundtrack section (and button) lists the songs from that title first. Add songs to playlists with ＋, and play whole playlists. Songs are 30-second previews, and the player moves to the next one automatically. Also new: 📌 Pin a title to Home (button next to the tags), a binge calculator on series pages (how much to watch per day to finish by a date), Smart lists (My list → ⋯ Tools: lists that fill themselves from rules like “unwatched sci-fi under 2 h”), XP and levels from Couch Rookie to Legend (top of My list), and a new game: Blur poster (guess the movie while the poster sharpens). The progress bars in Sagas now show correctly.'] },
@@ -7423,7 +7464,7 @@ loadBlocked().then(async () => {
     const qp = new URLSearchParams(mQuery || '');
     const partyRoom = qp.get('party');
     const provParam = qp.get('prov');
-    if (provParam && ['vidyst', 'multiembed', 'vidsrc'].includes(provParam)) playerProv = provParam;
+    if (provParam && isProv(provParam)) playerProv = provParam;
     if (!key && partyRoom) key = '5d0979bf39cd11dbb4d24177b8b4b76c';
     if (key) {
       watch(mType, mId, { s: +(mS || 1), e: +(mE || 1), t: Math.max(0, +qp.get('t') || 0) }).then(() => {
