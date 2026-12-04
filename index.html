@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '91';
+const APP_VERSION = '90';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -2892,6 +2892,7 @@ async function homeExtras() {
   const hh0 = homeHidden();
   newsInit(hero0, hh0);
   dailyInit(hero0, hh0);
+  wtBanner(hero0, hh0);
   nightsInit(hero0, hh0);
   friendsRateInit(hero0, hh0);
   backupNudge();
@@ -3112,6 +3113,9 @@ function applyBranding(name) {
   }
 }
 applyBranding(customBrand);
+const FONTS = { sys: '', serif: 'Georgia,"Times New Roman",serif', round: 'ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif', mono: 'ui-monospace,Menlo,Consolas,monospace' };
+function applyFont() { let f = 'sys'; try { f = localStorage.getItem('font_pref') || 'sys'; } catch (e) {} document.body.style.fontFamily = FONTS[f] || ''; }
+applyFont();
 
 function updateFavicon(isPlaying) {
   const icon = document.getElementById('favicon');
@@ -5021,6 +5025,11 @@ async function becauseInit(hero0, hh) {
   const h = lsGet('hist')[0], rows = [], ok = (t, x) => x.poster_path && !isBlocked(t, x.id) && !isNoInt(t, x.id);
   if (h && hh.indexOf('because') < 0) { try { const r = await api('/' + h.type + '/' + h.id + '/recommendations'), l = (r.results || []).filter(x => ok(h.type, x) && !isDone(h.type, x.id)).slice(0, 14); if (l.length >= 4) rows.push(['Because you watched ' + h.name, h.type, l]); } catch (e) {} }
   if (hh.indexOf('gems') < 0) { try { const r = await api('/discover/movie', '&sort_by=vote_average.desc&vote_count.gte=300&vote_count.lte=2500&vote_average.gte=7.4&page=' + (1 + Math.floor(Math.random() * 3))), l = (r.results || []).filter(x => ok('movie', x) && !isDone('movie', x.id)).slice(0, 14); if (l.length >= 4) rows.push(['\uD83D\uDC8E Hidden gems', 'movie', l]); } catch (e) {} }
+  if (hh.indexOf('tod') < 0) { try {
+    const hr = new Date().getHours(), T = hr >= 5 && hr < 12 ? ['\u2600\uFE0F Morning picks', '16%7C10751'] : hr < 18 && hr >= 12 ? ['\uD83C\uDF24 Afternoon picks', '35%7C12'] : hr >= 18 && hr < 23 ? ['\uD83C\uDF19 Tonight', '18%7C53'] : ['\uD83C\uDF0C Late night', '27%7C878'];
+    const r = await api('/discover/movie', '&sort_by=popularity.desc&vote_count.gte=200&with_genres=' + T[1]), l = (r.results || []).filter(x => ok('movie', x) && !isDone('movie', x.id)).slice(0, 14);
+    if (l.length >= 4) rows.push([T[0], 'movie', l]);
+  } catch (e) {} }
   if (!rows.length || document.getElementById('becrow') || tab !== 'all' || activeView.kind !== 'home') return;
   const html = '<div id="becrow">' + rows.map(r => '<section class="row"><div class="hd"><h2 class="sec">' + esc(r[0]) + '</h2></div><div class="rail">' + r[2].map(x => '<div class="card" tabindex="0" data-type="' + r[1] + '" data-id="' + x.id + '">' + (x.vote_average > 0 ? '<b class="rt">\u2605 ' + x.vote_average.toFixed(1) + '</b>' : '') + '<img loading="lazy" decoding="async" src="' + IMG + 'w342' + x.poster_path + '" alt="' + esc(x.title || x.name) + '"><div>' + esc(x.title || x.name) + '<small>' + (r[1] === 'tv' ? 'Series' : 'Movie') + ' \u00B7 ' + (x.release_date || x.first_air_date || '').slice(0, 4) + '</small></div></div>').join('') + '</div></section>').join('') + '</div>';
   (document.getElementById('picked') || document.getElementById('newsrow') || hero0).insertAdjacentHTML('afterend', html);
@@ -5775,6 +5784,150 @@ window.addEventListener('scroll', () => {
   g.fn(g.page).then(items => { if (pager !== g) return; appendCards(grid, items); g.busy = false; if (!items.length) g.total = g.page; }).catch(() => { g.busy = false; g.page--; });
 }, { passive: true });
 
+// ===== v90: Watch tree (what to watch before a film) =====
+const WT_NODES = [
+  ['xmen', 'X-Men', 2000, 'movie', 0, []],
+  ['x2', 'X2', 2003, 'movie', 0, ['xmen']],
+  ['iron1', 'Iron Man', 2008, 'movie', 0, []],
+  ['hulk', 'The Incredible Hulk', 2008, 'movie', 1, []],
+  ['iron2', 'Iron Man 2', 2010, 'movie', 1, ['iron1']],
+  ['thor', 'Thor', 2011, 'movie', 0, []],
+  ['cap1', 'Captain America: The First Avenger', 2011, 'movie', 0, []],
+  ['avg', 'The Avengers', 2012, 'movie', 0, ['iron1', 'thor', 'cap1']],
+  ['iron3', 'Iron Man 3', 2013, 'movie', 1, ['avg']],
+  ['thor2', 'Thor: The Dark World', 2013, 'movie', 1, ['thor', 'avg']],
+  ['cap2', 'Captain America: The Winter Soldier', 2014, 'movie', 0, ['avg', 'cap1']],
+  ['gotg', 'Guardians of the Galaxy', 2014, 'movie', 0, []],
+  ['aou', 'Avengers: Age of Ultron', 2015, 'movie', 0, ['avg', 'cap2']],
+  ['ant', 'Ant-Man', 2015, 'movie', 1, []],
+  ['cw', 'Captain America: Civil War', 2016, 'movie', 0, ['aou', 'cap2']],
+  ['ds', 'Doctor Strange', 2016, 'movie', 0, []],
+  ['dp', 'Deadpool', 2016, 'movie', 1, []],
+  ['gotg2', 'Guardians of the Galaxy Vol. 2', 2017, 'movie', 0, ['gotg']],
+  ['hc', 'Spider-Man: Homecoming', 2017, 'movie', 0, ['cw']],
+  ['rag', 'Thor: Ragnarok', 2017, 'movie', 0, ['thor', 'aou']],
+  ['bp', 'Black Panther', 2018, 'movie', 0, ['cw']],
+  ['iw', 'Avengers: Infinity War', 2018, 'movie', 0, ['cw', 'rag', 'bp', 'ds', 'gotg2', 'hc']],
+  ['antw', 'Ant-Man and the Wasp', 2018, 'movie', 1, ['cw']],
+  ['cm', 'Captain Marvel', 2019, 'movie', 0, []],
+  ['eg', 'Avengers: Endgame', 2019, 'movie', 0, ['iw', 'antw', 'cm']],
+  ['ffh', 'Spider-Man: Far From Home', 2019, 'movie', 0, ['eg', 'hc']],
+  ['bw', 'Black Widow', 2021, 'movie', 0, ['cw']],
+  ['sc', 'Shang-Chi and the Legend of the Ten Rings', 2021, 'movie', 0, ['eg']],
+  ['eter', 'Eternals', 2021, 'movie', 1, ['eg']],
+  ['nwh', 'Spider-Man: No Way Home', 2021, 'movie', 0, ['ffh']],
+  ['wanda', 'WandaVision', 2021, 'tv', 0, ['eg']],
+  ['loki', 'Loki', 2021, 'tv', 0, ['eg']],
+  ['tfatws', 'The Falcon and the Winter Soldier', 2021, 'tv', 0, ['eg']],
+  ['hawk', 'Hawkeye', 2021, 'tv', 0, ['eg']],
+  ['mom', 'Doctor Strange in the Multiverse of Madness', 2022, 'movie', 0, ['nwh', 'wanda']],
+  ['tlt', 'Thor: Love and Thunder', 2022, 'movie', 1, ['eg', 'rag']],
+  ['wf', 'Black Panther: Wakanda Forever', 2022, 'movie', 0, ['bp', 'eg']],
+  ['qm', 'Ant-Man and the Wasp: Quantumania', 2023, 'movie', 1, ['eg', 'antw']],
+  ['gotg3', 'Guardians of the Galaxy Vol. 3', 2023, 'movie', 1, ['gotg2']],
+  ['marv', 'The Marvels', 2023, 'movie', 1, ['cm', 'wanda']],
+  ['dw', 'Deadpool & Wolverine', 2024, 'movie', 0, ['loki', 'dp']],
+  ['bnw', 'Captain America: Brave New World', 2025, 'movie', 0, ['hulk', 'tfatws']],
+  ['tb', 'Thunderbolts*', 2025, 'movie', 0, ['bw', 'hawk', 'tfatws']],
+  ['ff', 'The Fantastic Four: First Steps', 2025, 'movie', 0, []],
+  ['bnd', 'Spider-Man: Brand New Day', 2026, 'movie', 1, ['nwh']],
+  ['doom', 'Avengers: Doomsday', 2026, 'movie', 0, ['eg', 'ff', 'tb', 'bnw', 'wf', 'dw', 'mom', 'nwh', 'sc', 'x2']]
+];
+// the 15 titles Marvel / Disney+ recommend before Avengers: Doomsday (Dec 18, 2026)
+const WT_CORE = ['xmen', 'x2', 'cap1', 'avg', 'iw', 'eg', 'loki', 'sc', 'nwh', 'wf', 'bnw', 'dw', 'mom', 'tb', 'ff'];
+const wtMap = {}; WT_NODES.forEach(n => { wtMap[n[0]] = { k: n[0], t: n[1], y: n[2], type: n[3], opt: !!n[4], needs: n[5] }; });
+const wtNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function wtFind(name, year, type) {
+  const nn = wtNorm(name); if (!nn) return null;
+  return Object.keys(wtMap).find(k => { const n = wtMap[k]; return n.type === type && wtNorm(n.t) === nn && (!year || Math.abs(n.y - +year) <= 1); }) || null;
+}
+function wtGraph(target, full) {
+  const anc = new Set(), go = x => wtMap[x].needs.forEach(p => { if (!anc.has(p)) { anc.add(p); go(p); } });
+  go(target);
+  let V = new Set([target, ...anc]);
+  if (!full) V = target === 'doom' ? new Set(['doom', ...WT_CORE]) : new Set([...V].filter(k => !wtMap[k].opt || k === target));
+  const E = {};
+  V.forEach(v => { const ps = new Set(), seen = new Set(), up = x => wtMap[x].needs.forEach(p => { if (seen.has(p)) return; seen.add(p); if (V.has(p)) ps.add(p); else up(p); }); up(v); E[v] = [...ps]; });
+  const reach = {}, R = x => reach[x] || (reach[x] = (() => { const s = new Set(); E[x].forEach(p => { s.add(p); R(p).forEach(q => s.add(q)); }); return s; })());
+  V.forEach(R);
+  V.forEach(v => { E[v] = E[v].filter(p => !E[v].some(q => q !== p && R(q).has(p))); });
+  return { V: [...V], E };
+}
+async function wtResolve(k) {
+  const c = lsObj('wtree_ids')[k]; if (c && c.id) return c;
+  const n = wtMap[k];
+  const r = await api('/search/' + n.type, '&query=' + encodeURIComponent(n.t) + (n.type === 'movie' ? '&year=' : '&first_air_date_year=') + n.y);
+  const l = r.results || [], nn = wtNorm(n.t);
+  const hit = l.find(x => wtNorm(x.original_title || x.original_name) === nn || wtNorm(x.title || x.name) === nn) || l[0];
+  if (!hit) return null;
+  const o = { id: hit.id, poster: hit.poster_path || '', name: hit.title || hit.name || n.t };
+  const all = lsObj('wtree_ids'); all[k] = o; try { localStorage.setItem('wtree_ids', JSON.stringify(all)); } catch (e) {}
+  return o;
+}
+function wtStyle() {
+  if (document.getElementById('wtstyle')) return;
+  const s = document.createElement('style'); s.id = 'wtstyle';
+  s.textContent = '.wtwrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:6px;max-height:78vh;-webkit-overflow-scrolling:touch}.wtin{position:relative}.wtin svg{position:absolute;left:0;top:0}.wtn{position:absolute;width:176px;height:78px;display:flex;gap:8px;align-items:center;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:6px;cursor:pointer;box-sizing:border-box;overflow:hidden}.wtn img{width:44px;height:64px;object-fit:cover;border-radius:5px;background:#222a39;flex:none}.wtn b{font-size:12px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-right:14px}.wtn small{display:block;color:var(--muted);font-size:11px}.wtn.w{border-color:#2ecc71}.wtn.o{border-style:dashed;opacity:.8}.wtn.t{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}.wtck{position:absolute;top:3px;right:3px;width:24px;height:24px;padding:0;border-radius:50%;font-size:12px;line-height:1}.wtck.on{background:#2ecc71;color:#fff;border-color:#2ecc71}.wtn:focus-visible{outline:3px solid var(--accent)}';
+  document.head.appendChild(s);
+}
+async function wtreeView(type, id, fromBack, full) {
+  if (!key) return showSetup();
+  if (!fromBack && activeView.kind !== 'wtree') pushHistoryState();
+  activeView = { kind: 'wtree', type, id, full: !!full };
+  current = null; updateBackVisibility(); clearHash(); window.scrollTo({ top: 0 }); wtStyle();
+  app.innerHTML = '<p class="msg">Building the tree…</p>';
+  let d; try { d = await api(`/${type}/${id}`); } catch (e) { app.innerHTML = `<p class="msg">${esc(e.message)}</p>`; return; }
+  const title = d.title || d.name, yr = (d.release_date || d.first_air_date || '').slice(0, 4), k0 = wtFind(d.original_title || d.original_name || title, yr, type);
+  let V, E = {}, target; const info = {};
+  try {
+    if (k0) {
+      const g = wtGraph(k0, !!full); V = g.V; E = g.E; target = k0;
+      const rs = await Promise.all(V.map(k => wtResolve(k).catch(() => null)));
+      V.forEach((k, i) => { const n = wtMap[k], r = rs[i]; info[k] = { id: r ? r.id : 0, poster: r ? r.poster : '', name: r ? r.name : n.t, y: n.y, type: n.type, opt: n.opt && k !== target }; });
+    } else if (d.belongs_to_collection) {
+      const col = await api(`/collection/${d.belongs_to_collection.id}`);
+      const parts = (col.parts || []).filter(x => x.release_date).sort((a, b) => a.release_date.localeCompare(b.release_date)), ix = parts.findIndex(x => String(x.id) === String(id)), use = ix >= 0 ? parts.slice(0, ix + 1) : parts;
+      V = use.map(x => 'c' + x.id); target = V[V.length - 1];
+      use.forEach((x, i) => { const k = 'c' + x.id; E[k] = i ? ['c' + use[i - 1].id] : []; info[k] = { id: x.id, poster: x.poster_path || '', name: x.title, y: +x.release_date.slice(0, 4), type: 'movie', opt: false }; });
+    }
+  } catch (e) { app.innerHTML = `<p class="msg">${esc(e.message)}</p>`; return; }
+  if (!V || V.length < 2) { app.innerHTML = emptyState('No watch tree for this title', 'It has no known prequels in a saga.'); return; }
+  const lv = {}, L = x => lv[x] ?? (lv[x] = E[x].length ? 1 + Math.max(...E[x].map(L)) : 0);
+  V.forEach(L);
+  const rows = []; V.forEach(k => { (rows[lv[k]] = rows[lv[k]] || []).push(k); });
+  rows.forEach(r => r.sort((a, b) => info[a].y - info[b].y || V.indexOf(a) - V.indexOf(b)));
+  const NW = 176, NH = 78, GX = 16, GY = 54, PAD = 12, widths = rows.map(r => r.length * (NW + GX) - GX), W = Math.max(...widths) + PAD * 2, H = rows.length * (NH + GY) - GY + PAD * 2, pos = {};
+  rows.forEach((r, li) => r.forEach((k, i) => { pos[k] = { x: PAD + (W - PAD * 2 - widths[li]) / 2 + i * (NW + GX), y: PAD + li * (NH + GY) }; }));
+  let svg = '';
+  V.forEach(v => E[v].forEach(p => { const a = pos[p], b = pos[v], x1 = a.x + NW / 2, y1 = a.y + NH, x2 = b.x + NW / 2, y2 = b.y, dash = info[p].opt || info[v].opt ? ' stroke-dasharray="5 4"' : ''; svg += `<path d="M${x1} ${y1} C${x1} ${y1 + GY / 2},${x2} ${y2 - GY / 2},${x2} ${y2}" fill="none" stroke="var(--muted)" stroke-width="2" opacity=".75"${dash}/>`; }));
+  const nodes = V.map(k => { const n = info[k], p = pos[k], dn = n.id && isDone(n.type, n.id); return `<div class="wtn${dn ? ' w' : ''}${n.opt ? ' o' : ''}${k === target ? ' t' : ''}" tabindex="0" data-k="${k}" style="left:${p.x}px;top:${p.y}px">${n.poster ? `<img loading="lazy" src="${IMG}w92${n.poster}" alt="">` : '<img alt="">'}<div><b dir="auto">${esc(n.name)}</b><small>${n.y || ''}${n.type === 'tv' ? ' · Series' : ''}${n.opt ? ' · optional' : ''}</small></div>${n.id && k !== target ? `<button class="wtck${dn ? ' on' : ''}" aria-label="Mark as watched">✓</button>` : ''}</div>`; }).join('');
+  const togg = k0 ? `<button id="wttog">${k0 === 'doom' ? (full ? 'Essential 15 only' : 'Show the full tree') : (full ? 'Hide optional' : 'Show optional')}</button>` : '';
+  app.innerHTML = `<div class="hd"><h2 class="sec">🌳 Before ${esc(title)}</h2><span>${togg} <button id="wtclr" title="Wrong poster or title on a box? Reset the saved matches">↺</button></span></div><p class="meta" id="wtprog"></p><div id="wtnext"></div><div class="wtwrap"><div class="wtin" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${svg}</svg>${nodes}</div></div><p class="meta" style="font-size:12px;margin-top:8px">Tap a box to open it, tap ✓ to mark it watched. Dashed = optional. ${k0 === 'doom' ? 'Essential = the 15 titles Marvel recommends before Doomsday (Dec 18, 2026).' : k0 ? 'Arrows show which film sets up which. This is my own reading of the story links, not an official chain.' : 'Films of the same saga, in release order.'}</p>`;
+  const prog = () => {
+    const need = V.filter(k => k !== target && !info[k].opt && info[k].id), done = need.filter(k => isDone(info[k].type, info[k].id)), nx = need.filter(k => !isDone(info[k].type, info[k].id)).sort((a, b) => lv[a] - lv[b] || info[a].y - info[b].y)[0];
+    document.getElementById('wtprog').textContent = `${done.length}/${need.length} watched` + (need.length && done.length === need.length ? ' · ✅ you are ready!' : '');
+    document.getElementById('wtnext').innerHTML = nx ? `<div class="nextup"><span>Next: <b>${esc(info[nx].name)}</b> (${info[nx].y})</span><button id="wtgo">▶ Watch</button></div>` : '';
+    const g = document.getElementById('wtgo'); if (g) g.onclick = () => watch(info[nx].type, info[nx].id);
+  };
+  prog();
+  app.querySelectorAll('.wtn').forEach(el => {
+    const n = info[el.dataset.k];
+    el.onclick = ev => { if (ev.target.closest('.wtck')) return; if (n.id) watch(n.type, n.id); };
+    el.onkeydown = ev => { if (ev.key === 'Enter' && ev.target === el) el.click(); };
+    const ck = el.querySelector('.wtck');
+    if (ck) ck.onclick = ev => { ev.stopPropagation(); const on = !ck.classList.contains('on'); markDone(n.type, n.id, on); ck.classList.toggle('on', on); el.classList.toggle('w', on); prog(); };
+  });
+  const tg = document.getElementById('wttog'); if (tg) tg.onclick = () => wtreeView(type, id, true, !full);
+  document.getElementById('wtclr').onclick = () => { try { localStorage.removeItem('wtree_ids'); } catch (e) {} wtreeView(type, id, true, full); };
+}
+function wtBanner(hero0, hh) {
+  if (!hero0 || hh.indexOf('wtbanner') >= 0 || document.getElementById('wtbanner')) return;
+  const days = Math.ceil((new Date('2026-12-18T00:00:00') - new Date()) / 86400000);
+  if (days < -14 || days > 90) return;
+  hero0.insertAdjacentHTML('afterend', `<div class="nextup" id="wtbanner" style="margin-top:14px"><span>🌳 Avengers: Doomsday ${days > 0 ? 'is out in ' + days + ' day' + (days === 1 ? '' : 's') : 'is out'}. Are you ready?</span><button id="wtgo0">See what to watch</button></div>`);
+  document.getElementById('wtgo0').onclick = async () => { try { const r = await wtResolve('doom'); if (r) wtreeView('movie', r.id); } catch (e) {} };
+}
+
 function statsDashboard() {
   const cw = getCW();
   const fav = lsGet('fav');
@@ -5796,9 +5949,9 @@ const SET_TABS = [['general', 'General'], ['look', 'Appearance'], ['ui', 'Interf
 const UI_BTNS = [
   ['fav', 'Add to my list', 'show'], ['addlist', 'Add to a custom list', 'show'], ['tramp', 'Trailer', 'show'], ['theater', 'Theater mode', 'show'], ['share', 'Share', 'show'],
   ['noint', 'Not interested', 'more'], ['sleepbtn', 'Sleep timer', 'more'], ['postbtn', 'Poster (image link)', 'more'], ['customposterbtn', 'Custom poster (saved list)', 'more'],
-  ['copylink', 'Copy deep link', 'more'], ['sandbtn', 'Embed test', 'more'], ['lnk_imdb', 'IMDb link', 'more'], ['lnk_rt', 'Rotten Tomatoes link', 'more'], ['lnk_tmdb', 'TMDB link', 'more'], ['nightbtn', 'Plan a movie night', 'more'], ['cmpbtn', 'Compare with another title', 'more'], ['sndbtn', 'Soundtrack search', 'show']
+  ['copylink', 'Copy deep link', 'more'], ['sandbtn', 'Embed test', 'more'], ['lnk_imdb', 'IMDb link', 'more'], ['lnk_rt', 'Rotten Tomatoes link', 'more'], ['lnk_tmdb', 'TMDB link', 'more'], ['nightbtn', 'Plan a movie night', 'more'], ['cmpbtn', 'Compare with another title', 'more'], ['sndbtn', 'Soundtrack search', 'show'], ['provtest', 'Source test (🩺)', 'more'], ['wtreebtn', 'Watch tree (🌳)', 'show'], ['nextprov', 'Next source', 'show']
 ];
-const HOME_ROWS = [['pins', 'Pinned titles'], ['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
+const HOME_ROWS = [['pins', 'Pinned titles'], ['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['tod', 'Time-of-day picks'], ['wtbanner', 'Road to Doomsday banner'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
 const NEWS_SRC = [
   ['radar', '\uD83C\uDFAC Release radar', 'Upcoming movies and their release dates (from TMDB)', ''],
   ['eps', '\uD83D\uDCFA My series', 'Next episode dates for the series in your list (from TMDB)', ''],
@@ -6046,6 +6199,8 @@ function settingsPanes() {
     </div>
     <p class="meta" style="margin-top:12px">Card size</p><select id="cardsz">${[['compact', 'Compact'], ['normal', 'Normal'], ['large', 'Large']].map(([v, n]) => `<option value="${v}"${(localStorage.getItem('cardsize') || 'normal') === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <div class="setgrp"><label><input type="checkbox" id="hicontrast"${localStorage.getItem('hc') === '1' ? ' checked' : ''}> High-contrast mode with larger text and bigger buttons</label></div>
+    <p class="meta" style="margin-top:12px">Text font</p>
+    <select id="fontsel">${[['sys', 'System (default)'], ['serif', 'Serif'], ['round', 'Rounded'], ['mono', 'Monospace']].map(([v, n]) => `<option value="${v}"${(localStorage.getItem('font_pref') || 'sys') === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <details class="setdet"><summary>Personalise: app name</summary><p class="meta">Custom Branding Logo Name</p>
     <input id="brandinput" value="${esc(customBrand)}" placeholder="Personal App Name" style="padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);margin-bottom:12px;width:100%;max-width:320px"></details>${msg}</div>`;
   const uiMap = lsObj('ui_btn'), hh = homeHidden(), nc = getNewsCfg();
@@ -6091,6 +6246,7 @@ function settingsPanes() {
       <button id="shareapp">Share app</button> 
       <button id="pnbtn">Patch notes</button>
       <button id="keysheet">Shortcuts ?</button>
+      <button id="reportbtn">🐞 Report a problem</button>
     </div>
     <div style="margin-top:24px;text-align:center"><button id="trolladmin" class="troll-admin">Admin Panel v2.7 (Internal)</button></div>${msg}</div>`;
   return { general, look, ui, news, data, about };
@@ -6267,6 +6423,14 @@ function bindBackup() {
     try { localStorage.setItem('bg_opacity', v); } catch (e) {}
   };
 
+  const fsel = document.getElementById('fontsel');
+  if (fsel) fsel.onchange = () => { try { localStorage.setItem('font_pref', fsel.value); } catch (e) {} applyFont(); };
+  const rpb = document.getElementById('reportbtn');
+  if (rpb) rpb.onclick = async () => {
+    const o = lsJ('prov_ok'), txt = ['Screenroom v' + APP_VERSION, navigator.userAgent, 'lang ' + lang + ', source ' + playerProv, 'sources ok: ' + Object.keys(o).map(k => k + (o[k] ? ':ok' : ':down')).join(' '), 'party: ' + (party.active ? party.role : 'no'), 'page: ' + location.hash].join('\n');
+    try { await navigator.clipboard.writeText(txt); rpb.textContent = '✓ Copied: paste it in your message'; } catch (e) { prompt('Copy this and send it with your bug report:', txt); }
+    setTimeout(() => { rpb.textContent = '🐞 Report a problem'; }, 3000);
+  };
   const ks = document.getElementById('keysheet');
   if (ks) ks.onclick = showShortcutsModal;
 
@@ -6606,6 +6770,7 @@ const PROVS = [
   ['frembed2', '🇫🇷 Frembed (other domains)'],
   ['vidsrcxyz', 'Vidsrc (FR subtitles)'],
   ['vidlink', 'VidLink (HD, subtitles)'],
+  ['vidrift', 'VidRift (anime + subtitles)'],
   ['vidfast', 'VidFast (HD, subtitles)'],
   ['videasy', 'Videasy (HD, multi-audio)'],
   ['vidking', 'VidKing (HD)'],
@@ -6621,7 +6786,7 @@ const PROVS = [
 const PROV_HOSTS = {
   vidyst: ['vidy.st'], frembed: ['frembed.uno', 'frembed.click'], frembed2: ['frembed.one', 'frembed.xyz', 'frembed.click'],
   vidsrcxyz: ['vidsrc.xyz', 'vidsrc.sh', 'vidsrcme.ru', 'vidsrcme.su', 'vidsrc-embed.ru', 'vsembed.ru'],
-  vidlink: ['vidlink.pro'], vidfast: ['vidfast.pro', 'vidfast.in', 'vidfast.io'], videasy: ['player.videasy.net'],
+  vidlink: ['vidlink.pro'], vidrift: ['embed.vidrift.net'], vidfast: ['vidfast.pro', 'vidfast.in', 'vidfast.io'], videasy: ['player.videasy.net'],
   vidking: ['www.vidking.net'], vidcore: ['vidcore.org'], vidsrccc: ['vidsrc.cc'], embedsu: ['www.embed.su', 'embed.su'],
   multiembed: ['multiembed.mov'], vidsrc: ['vidsrc.to'], autoembed: ['player.autoembed.cc'], moviesapi: ['moviesapi.to', 'moviesapi.club']
 };
@@ -6652,6 +6817,7 @@ function getEmbedUrl(prov, type, id, s, e, t) {
     case 'multiembed': return mv ? `https://${H}/?video_id=${id}&tmdb=1` : `https://${H}/?video_id=${id}&tmdb=1&s=${s}&e=${e}`;
     case 'frembed': case 'frembed2': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/serie/${id}?sa=${s}&epi=${e}`;
     case 'vidsrcxyz': return mv ? `https://${H}/embed/movie/${id}?ds_lang=${L}` : `https://${H}/embed/tv/${id}/${s}-${e}?ds_lang=${L}`;
+    case 'vidrift': return mv ? `https://${H}/embed/movie/${id}` : `https://${H}/embed/tv/${id}/${s}/${e}`;
     case 'vidlink': return mv ? `https://${H}/movie/${id}?primaryColor=ff7a45&autoplay=false` : `https://${H}/tv/${id}/${s}/${e}?primaryColor=ff7a45&autoplay=false&nextbutton=true`;
     case 'vidfast': return mv ? `https://${H}/movie/${id}?theme=FF7A45` : `https://${H}/tv/${id}/${s}/${e}?theme=FF7A45&nextButton=true`;
     case 'videasy': return mv ? `https://${H}/movie/${id}?color=ff7a45` : `https://${H}/tv/${id}/${s}/${e}?color=ff7a45&nextEpisode=true&episodeSelector=true`;
@@ -6790,12 +6956,14 @@ async function watch(type, id, res = {}, fromBack = false) {
           <button id="share">Share</button>
           <button id="nightbtn">🍿 Plan a movie night</button>
           <button id="cmpbtn">⚖ Compare</button>
+          ${(wtFind(d.original_title || d.original_name || name, year, type) || d.belongs_to_collection) ? '<button id="wtreebtn">🌳 Watch tree</button>' : ''}
           <button id="sndbtn">🎵 Soundtrack</button>
           <button id="sandbtn">🧪 Embed test</button>
           <button id="sleepbtn">😴 Sleep</button>
           <button id="theater">Theater mode</button>
           ${imdbLink ? `<a href="${imdbLink}" target="_blank" rel="noopener"><button>IMDb ↗</button></a>` : ''}
           <a href="${rtLink}" target="_blank" rel="noopener"><button>Rotten Tomatoes ↗</button></a>
+          ${(d.genres || []).some(g => g.id === 16) ? `<a href="https://anime-sama.to/catalogue/?search=${encodeURIComponent(name)}" target="_blank" rel="noopener"><button>🇫🇷 Anime-Sama ↗</button></a>` : ''}
           <a href="${tmdbLink}" target="_blank" rel="noopener"><button>TMDB ↗</button></a>
         </div>
         ${type === 'tv' ? '<div class="ep"><span id="epnow" class="meta"></span><button id="nextep">Next ▶</button>' + nsecsHtml() + '</div>' : ''}
@@ -6887,6 +7055,7 @@ async function watch(type, id, res = {}, fromBack = false) {
     });
 
     document.getElementById('theater').onclick = enterTheater;
+    const wtb = document.getElementById('wtreebtn'); if (wtb) wtb.onclick = () => wtreeView(type, id);
     document.getElementById('tramp').onclick = () => showTrailerModal(type, id);
     const paintStars = () => {
       const el = document.getElementById('mystars'); if (!el) return;
@@ -7265,9 +7434,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
-  { v: '91', c: ['French sources: added a second Frembed entry that uses the other Frembed domains (they can have different catalogs and uptime). Reminder: if Frembed shows “Error 404 Page Not Found”, that title is not in its catalog; try another source.'] },
-  { v: '90', c: ['Player sources fixed: several v89 sources used outdated addresses (Frembed moved to frembed.uno, Vidsrc and MoviesAPI changed paths, 2Embed needs IMDb ids so it was removed). Added VidKing, VidCore and Embed.su. New 🩺 Test button above the player: it checks which sources can be reached from your network (✅ / ❌ in the menu) and automatically picks a working domain for each. 🔁 Next source now skips the ❌ ones.'] },
-  { v: '89', c: ['Many more player sources (menu above the player): Frembed (French VF / VOSTFR), Vidsrc.xyz (opens with French subtitles when the app is in French), VidLink, VidFast, Videasy, Vidsrc.cc, 2Embed, AutoEmbed, MoviesAPI, plus a Custom source where you paste any player URL with {type} {id} {s} {e}. New 🔁 Next source button to try the next one in one tap. Each title remembers the source you picked. In a Watch Party the host’s source applies to everyone.'] },
+  { v: '90', c: ['New 🌳 Watch tree: on a title page, tap Watch tree to see everything you should watch before it, drawn as a family tree (boxes joined by arrows, like a crafting tree). It works for the whole MCU (X-Men and Fantastic Four titles included) and, for any other film that belongs to a saga, shows the earlier films in order. Mark each box ✓ as you watch, see your progress and a Next: button. Avengers: Doomsday has an Essential view with the 15 titles Marvel recommends and a full tree with every film and series that leads to it. While Doomsday is close, Home also shows a banner that opens its tree.'] },
+  { v: '89', c: ['More player sources, built for French and subtitles: Frembed (VF / VOSTFR, two entries with different domains), Vidsrc (French subtitles when the app is in French), VidLink, VidFast, Videasy, VidKing, VidCore, Vidsrc.cc, Embed.su, VidRift (anime), AutoEmbed, MoviesAPI and a Custom source for any player URL ({type} {id} {s} {e} {lang}). New 🔁 Next source button and a 🩺 Test button (under ⋯ More) that checks which sources your network can reach, marks them ✅ / ❌ and picks a working domain. Animation titles get a 🇫🇷 Anime-Sama ↗ button (it opens the site, it cannot play inside Screenroom). New: Time-of-day picks row on Home, a text font choice in Settings > Appearance, and a 🐞 Report a problem button in Settings > About that copies your version and source status.'] },
   { v: '88', c: ['Music is now a full page (🎵 at the top, Ctrl+K → Music, or the 🎵 Soundtrack button on a title page) instead of a pop-up, with tabs for Search, Queue, Playlists and a new 📻 Radio tab of 24/7 soundtrack and film-score stations. Search now finds full-length songs (Audius) as well as 30-second previews, and shows which is which. Spotify: in Settings → Account & data you can connect your own Spotify developer app (Client ID); then your Spotify catalog appears at the top of the results and plays on your Spotify app (Premium needed; otherwise it opens the song in Spotify). The mini player controls it too.'] },
   { v: '87', c: ['Music search fixes: pressing Search or the keyboard’s search key now always runs the search and hides the keyboard so the results are visible. If the main music service cannot be reached, the app tries a second one automatically, and it now tells you clearly when nothing was found or when there is no connection. Infinite scrolling: the Movies and Series tabs (with or without filters) and search results now keep loading more titles as you scroll down.'] },
   { v: '86', c: ['New 🎵 Music player: tap 🎵 at the top (or Ctrl+K → Music) to search for any song, artist or movie soundtrack, from anywhere in the app. Songs play in a mini player at the bottom, keep playing in the background and show on your lock screen with play, next and previous (you can turn this off in Settings → General). Open a movie or series and the 🎵 Soundtrack section (and button) lists the songs from that title first. Add songs to playlists with ＋, and play whole playlists. Songs are 30-second previews, and the player moves to the next one automatically. Also new: 📌 Pin a title to Home (button next to the tags), a binge calculator on series pages (how much to watch per day to finish by a date), Smart lists (My list → ⋯ Tools: lists that fill themselves from rules like “unwatched sci-fi under 2 h”), XP and levels from Couch Rookie to Legend (top of My list), and a new game: Blur poster (guess the movie while the poster sharpens). The progress bars in Sagas now show correctly.'] },
@@ -7445,6 +7613,8 @@ backBtn.onclick = () => {
     watch(prev.type, prev.id, prev.res || {}, true);
   } else if (prev.kind === 'person') {
     loadPersonCredits(prev.pid, true);
+  } else if (prev.kind === 'wtree') {
+    wtreeView(prev.type, prev.id, true, prev.full);
   } else if (prev.kind === 'search') {
     q.value = prev.query || '';
     q.dispatchEvent(new Event('input'));
