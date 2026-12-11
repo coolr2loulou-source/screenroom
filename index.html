@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '91';
+const APP_VERSION = '93';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -498,7 +498,7 @@ let G = null;
 const playFn = g => ({ pong: playPong, ttt: playTtt, c4: playC4, fight: playFight, fnf: playFnf, snake: playSnake, pacman: playPacman })[g];
 const gAlive = () => !!(document.getElementById('gcv') || document.getElementById('gttt'));
 const sendGame = m => {
-  if (!party.active) return;
+  if (!party.active || party.spec) return;
   const o = { type: 'game', ...m };
   if (party.role === 'host') party.conns.forEach(c => { if (c.open) try { c.send(o); } catch (e) {} });
   else if (party.hostConn && party.hostConn.open) try { party.hostConn.send(o); } catch (e) {}
@@ -737,6 +737,7 @@ function renderBoard(g) {
   document.getElementById('gchal').onclick = () => shareChallenge(document.getElementById('gbsel').value);
 }
 function handleGameMsg(m) {
+  if (typeof m.op === 'string' && m.op.indexOf('pq') === 0) { pqMsg(m); return; }
   if (m.op === 'react') { showReact(m.emoji); return; }
   if (m.op === 'provreq') { if (party.role === 'host' && isProv(m.prov)) { const ps = document.getElementById('provsel'); if (ps) { ps.value = m.prov; ps.onchange({ target: ps }); } } return; }
   if (m.op === 'voicehost') { appendChatMessage({ sys: true, text: '🎙 The host joined voice chat. Tap 🎙 to join.' }, true); return; }
@@ -807,6 +808,7 @@ function gamesView() {
       <div class="gcard"><div class="gi">🐤</div><b>Flappy</b><div><button data-g="flappy" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">💣</div><b>Minesweeper</b><div><button data-g="mines" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">🎬</div><b>Quiz</b><div><button data-g="quiz" data-m="solo">Play</button></div></div>
+      <div class="gcard"><div class="gi">🧠</div><b>Party quiz</b><div>${party.active && party.role === 'host' ? '<button data-g="pquiz" data-m="solo">Start</button>' : '<button disabled title="Host a Watch Party first">Host only</button>'}</div></div>
       <div class="gcard"><div class="gi">🏷</div><b>Tagline &amp; Cast</b><div><button data-g="tagq" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">⬆</div><b>Higher/Lower</b><div><button data-g="hilo" data-m="solo">Play</button></div></div>
       <div class="gcard"><div class="gi">🔤</div><b>Daily word</b><div><button data-g="wordle" data-m="solo">Play</button></div></div>
@@ -838,6 +840,7 @@ function gamesView() {
     else if (g === 'mines') playMines();
     else if (g === 'quiz') playQuiz();
     else if (g === 'tagq') playTagCast();
+    else if (g === 'pquiz') pqHostStart();
     else if (g === 'hilo') playHiLo();
     else if (g === 'wordle') playWordle();
     else if (g === 'emoji') playEmoji();
@@ -3082,8 +3085,16 @@ const CINEMA_QUOTES = [
   { q: "“To infinity and beyond!”", a: "Toy Story" }
 ];
 
+// TMDB access without a personal key: paste the link of your Cloudflare proxy here (see tmdb-proxy-worker.js), or friends can paste it once in the setup screen.
+const TMDB_PROXY = '';
+const SHARED_KEY = '5d0979bf39cd11dbb4d24177b8b4b76c';
+const accessCode = () => { try { return localStorage.getItem('sr_access') || ''; } catch (e) { return ''; } };
+const proxyUrl = () => { let u = TMDB_PROXY; try { u = u || localStorage.getItem('tmdb_proxy') || ''; } catch (e) {} return /^https:\/\//i.test(u) ? u.replace(/\/+$/, '') : ''; };
+// invite link from the owner: ?invite=<signed code>&px=<server link>
+try { const iq = new URLSearchParams(location.search), it = iq.get('invite'); if (it) { localStorage.setItem('sr_access', it); const ipx = iq.get('px'); if (ipx && /^https:\/\//i.test(ipx)) localStorage.setItem('tmdb_proxy', ipx); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) {}
 try {
   key = localStorage.getItem('tmdb_key') || '';
+  if (!key && proxyUrl() && accessCode()) key = SHARED_KEY;
   lang = localStorage.getItem('lang') || 'en-US';
   playerProv = localStorage.getItem('player_prov') || 'vidyst';
   soundEnabled = localStorage.getItem('sound_enabled') !== 'false';
@@ -3204,12 +3215,12 @@ async function loadBlocked() {
 }
 const cache = new Map();
 const api = (path, params = '') => {
-  const activeKey = key || '5d0979bf39cd11dbb4d24177b8b4b76c';
-  const url = `https://api.themoviedb.org/3${path}?api_key=${activeKey}&language=${lang}${params}`;
+  const activeKey = key || SHARED_KEY, px = proxyUrl();
+  const url = px && activeKey === SHARED_KEY ? `${px}/3${path}?language=${lang}${params}&sr=${encodeURIComponent(accessCode())}` : `https://api.themoviedb.org/3${path}?api_key=${activeKey}&language=${lang}${params}`;
   const hit = cache.get(url);
   if (hit && Date.now() - hit.t < 600000) return hit.p;
   const p = fetch(url).then(r => {
-    if (!r.ok) throw new Error(r.status === 401 ? 'Invalid TMDB API key.' : 'TMDB error ' + r.status);
+    if (!r.ok) throw new Error(r.status === 401 ? (px && activeKey === SHARED_KEY ? 'Wrong or missing access code.' : 'Invalid TMDB API key.') : 'TMDB error ' + r.status);
     return r.json();
   }).then(j => {
     if (j && Array.isArray(j.results)) {
@@ -3421,6 +3432,7 @@ function renderChatMessages() {
 function sendPartyChat(text) {
   const clean = String(text || '').trim().slice(0, 400);
   if (!clean || !party.active) return;
+  if (party.spec) { appendChatMessage({ sys: true, text: '👀 Spectators can read the chat but not write.' }, true); return; }
   const prof = getUserProfile();
   const packet = { type: 'chat', id: Math.random().toString(36).slice(2), name: prof.name, pfp: prof.pfp, text: clean, ts: Date.now() };
   appendChatMessage(packet, true);
@@ -3484,10 +3496,11 @@ function updatePartyUI() {
   }
   bar.classList.add('active');
   if (party.role === 'host') {
-    const count = party.conns.filter(c => c.open).length;
+    const count = party.conns.filter(c => c.open && !c.spec).length, nspec = party.conns.filter(c => c.open && c.spec).length;
     bar.innerHTML = `<span class="party-badge">HOSTING PARTY</span>
-      <span class="party-peers">${count} friend${count === 1 ? '' : 's'} connected</span>
+      <span class="party-peers">${count} friend${count === 1 ? '' : 's'} connected${nspec ? ' · 👀 ' + nspec : ''}</span>
       <button id="copyparty" class="party-btn">📋 Copy Discord Link</button>
+      <button id="qrparty" title="Show a QR code friends can scan">📱 QR</button>
       <div style="display:flex;align-items:center;gap:4px">
         <input id="synctime-in" type="text" placeholder="MM:SS" style="width:65px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px" title="Enter minute:second to sync all friends">
         <button id="syncnow" title="Force all friends to jump to this timestamp & episode">⚡ Sync Time</button>
@@ -3496,6 +3509,7 @@ function updatePartyUI() {
       </div>
       <button id="leaveparty">End Party</button>${profileHtml}`;
     bindProfileControls();
+    document.getElementById('qrparty').onclick = partyQrModal;
     document.getElementById('copyparty').onclick = async ev => {
       try {
         await navigator.clipboard.writeText(getPartyUrl());
@@ -3542,7 +3556,7 @@ function updatePartyUI() {
     document.getElementById('leaveparty').onclick = leaveWatchParty;
   } else {
     const connected = party.hostConn && party.hostConn.open;
-    bar.innerHTML = `<span class="party-badge">WATCH PARTY GUEST</span>
+    bar.innerHTML = `<span class="party-badge">${party.spec ? '👀 SPECTATOR' : 'WATCH PARTY GUEST'}</span>
       <span class="party-peers">${connected ? '🟢 Synced with host' : '🟡 Connecting to host…' + (party.retry > 1 ? ' (try ' + party.retry + ')' : '')}</span>
       <button id="reqsync">🔄 Resync</button>
       <button id="leaveparty">Leave Party</button>${profileHtml}`;
@@ -3631,6 +3645,7 @@ function startWatchParty(tries) {
     conn.on('data', msg => {
       if (!msg) return;
       if (msg.type === 'req_sync') broadcastPartyState(true);
+      else if (msg.type === 'spec') { conn.spec = true; updatePartyUI(); }
       else if (msg.type === 'presence') { handlePresence(msg); party.conns.forEach(o => { if (o !== conn && o.open) try { o.send(msg); } catch (e) {} }); }
       else if (msg.type === 'game') { handleGameMsg(msg); party.conns.forEach(o => { if (o !== conn && o.open) try { o.send(msg); } catch (e) {} }); }
       else if (msg.type === 'chat') {
@@ -3657,10 +3672,10 @@ function startWatchParty(tries) {
   });
 }
 
-function joinWatchParty(roomId) {
+function joinWatchParty(roomId, spec) {
   if (typeof Peer === 'undefined') return;
   leaveWatchParty();
-  party = newParty({ active: true, role: 'guest', roomId, lastState: 'playing' });
+  party = newParty({ active: true, role: 'guest', roomId, lastState: 'playing', spec: !!spec });
   try { localStorage.setItem('badge_party', '1'); } catch (e) {}
   updatePartyUI();
   const peer = new Peer(PEER_CFG);
@@ -3679,6 +3694,7 @@ function joinWatchParty(roomId) {
     conn.on('open', () => {
       opened = true; party.retry = 0;
       updatePartyUI();
+      if (party.spec) conn.send({ type: 'spec' });
       conn.send({ type: 'req_sync' });
       shareScores(true);
       sendPresence(true);
@@ -3880,9 +3896,9 @@ function showSetup(err) {
     ${err ? `<p style="color:#ff8a8a">${esc(err)}</p>` : ''}
     <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
       <button id="discordlogin" style="background:#5865F2;color:#fff;border-color:#5865F2;font-weight:700;padding:12px;font-size:16px">🎮 Connect with Discord</button>
-      <div style="background:rgba(255,180,50,0.12);border:1px solid rgba(255,180,50,0.45);border-radius:8px;padding:10px 12px;font-size:13px;color:#ffd080;text-align:left;line-height:1.4">
-        ⚠️ <b>Shared Temporary TMDB Key:</b> Logging in with Discord or Demo Mode uses a shared temporary TMDB API key with limited rate quotas. For the best experience, replace it with your own free personal TMDB key below or in <b>My list → Backup & Key Management</b>.
-      </div>
+      ${proxyUrl()
+        ? '<div style="background:rgba(60,200,120,0.12);border:1px solid rgba(60,200,120,0.45);border-radius:8px;padding:10px 12px;font-size:13px;text-align:left;line-height:1.4">✅ This site has a server link: no TMDB key needed. Type the access code the owner gave you below.</div>'
+        : '<div style="background:rgba(255,180,50,0.12);border:1px solid rgba(255,180,50,0.45);border-radius:8px;padding:10px 12px;font-size:13px;color:#ffd080;text-align:left;line-height:1.4">⚠️ The old shared demo key no longer works. Get your own free TMDB key (about 2 minutes) at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" style="color:var(--accent)">themoviedb.org/settings/api</a>, or paste a server link from a friend below.</div>'}
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin:10px 0;color:var(--muted)">
       <div style="flex:1;height:1px;background:var(--line)"></div><span>or use TMDB key</span><div style="flex:1;height:1px;background:var(--line)"></div>
@@ -3890,8 +3906,10 @@ function showSetup(err) {
     <input id="k" placeholder="Paste your TMDB API key">
     <div style="display:flex;gap:10px;justify-content:center;margin-top:10px">
       <button id="save">Save key</button>
-      <button id="demobtn" title="Test instantly without a personal key">Try Demo Mode</button>
     </div>
+    <p class="meta" style="margin-top:14px">Got an access code from the owner?</p>
+    ${proxyUrl() ? '' : '<input id="srvlink" placeholder="Server link  https://….workers.dev" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-bottom:8px">'}
+    <div style="display:flex;gap:8px"><input id="srvcode" placeholder="Access code" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="srvsave">Use</button></div>
     <p class="meta" style="margin-top:20px">Already have a backup from another device?</p>
     <button id="imp">Import backup</button><input id="impf" type="file" accept=".json,application/json" hidden></div>`;
   bindBackup();
@@ -3901,9 +3919,17 @@ function showSetup(err) {
     syncProfileFromTmdbAccount();
     home();
   };
+  const srv = document.getElementById('srvsave');
+  if (srv) srv.onclick = () => {
+    const lk = document.getElementById('srvlink'), v = lk ? (lk.value || '').trim() : '', c = (document.getElementById('srvcode').value || '').trim();
+    if (!proxyUrl() && !/^https:\/\//i.test(v)) { if (lk) lk.focus(); return; }
+    if (!c) { document.getElementById('srvcode').focus(); return; }
+    try { if (v) localStorage.setItem('tmdb_proxy', v); localStorage.setItem('sr_access', c); localStorage.setItem('tmdb_key', SHARED_KEY); } catch (e) {}
+    key = SHARED_KEY; home();
+  };
   const demo = document.getElementById('demobtn');
   if (demo) demo.onclick = () => {
-    key = '5d0979bf39cd11dbb4d24177b8b4b76c';
+    key = SHARED_KEY;
     try { localStorage.setItem('tmdb_key', key); } catch (e) {}
     home();
   };
@@ -6183,6 +6209,221 @@ function pickWallpaper() {
   window.addEventListener('gamepadconnected', () => { if (!on) { on = true; const s = document.createElement('style'); s.textContent = '.padnav :focus{outline:3px solid var(--accent)!important;outline-offset:3px}'; document.head.appendChild(s); requestAnimationFrame(tick); } });
 })();
 
+// ---- QR code generator (byte mode, error level L, versions 1-10) ----
+const QRG = (() => {
+  const EPB = [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18], NB = [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4];
+  const rawMods = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const na = Math.floor(v / 7) + 2; r -= (25 * na - 10) * na - 55; if (v >= 7) r -= 36; } return r; };
+  const EXP = new Array(512), LOG = new Array(256);
+  (() => { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; } for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]; })();
+  const gm = (a, b) => a && b ? EXP[LOG[a] + LOG[b]] : 0;
+  const gen = n => { let r = [1]; for (let i = 0; i < n; i++) { const nr = new Array(r.length + 1).fill(0); for (let j = 0; j < r.length; j++) { nr[j] ^= r[j]; nr[j + 1] ^= gm(r[j], EXP[i]); } r = nr; } return r.slice(1); };
+  const rem = (data, g) => { const res = new Array(g.length).fill(0); data.forEach(b => { const f = b ^ res.shift(); res.push(0); g.forEach((c, i) => { res[i] ^= gm(c, f); }); }); return res; };
+  return function (text) {
+    const bytes = unescape(encodeURIComponent(text)).split('').map(c => c.charCodeAt(0));
+    let ver = 1, cap = 0;
+    for (; ver <= 10; ver++) { const dc = Math.floor(rawMods(ver) / 8) - EPB[ver] * NB[ver]; if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dc * 8) { cap = dc; break; } }
+    if (ver > 10) return null;
+    const bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+    put(4, 4); put(bytes.length, ver < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+    put(0, Math.min(4, cap * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+    for (let p = 0xEC; bits.length < cap * 8; p ^= 0xEC ^ 0x11) put(p, 8);
+    const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+    const nb = NB[ver], ecl = EPB[ver], raw = Math.floor(rawMods(ver) / 8), nShort = nb - raw % nb, shortLen = Math.floor(raw / nb), g = gen(ecl), blocks = []; let k = 0;
+    for (let i = 0; i < nb; i++) { const len = shortLen - ecl + (i < nShort ? 0 : 1), d = data.slice(k, k + len); k += len; const e = rem(d, g); if (i < nShort) d.push(0); blocks.push(d.concat(e)); }
+    const res = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - ecl || j >= nShort) res.push(b[i]); });
+    const size = ver * 4 + 17, mod = Array.from({ length: size }, () => new Array(size).fill(false)), fn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const set = (x, y, v) => { mod[y][x] = v; fn[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy; if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4); } };
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    if (ver > 1) {
+      const na = Math.floor(ver / 7) + 2, step = Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2, ap = [6]; for (let p = size - 7; ap.length < na; p -= step) ap.splice(1, 0, p);
+      ap.forEach((ax, i) => ap.forEach((ay, j) => { if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) return; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }));
+    }
+    const fmt = m => {
+      const d = (1 << 3) | m; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      const bs = ((d << 10) | r) ^ 0x5412, bit = i => ((bs >>> i) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) set(8, i, bit(i)); set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i)); for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i)); set(8, size - 8, true);
+    };
+    fmt(0);
+    if (ver >= 7) { let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const bs = (ver << 12) | r; for (let i = 0; i < 18; i++) { const b = ((bs >>> i) & 1) !== 0, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, b); set(c, a, b); } }
+    let bi = 0;
+    for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert; if (!fn[y][x] && bi < res.length * 8) { mod[y][x] = ((res[bi >>> 3] >>> (7 - (bi & 7))) & 1) !== 0; bi++; } } }
+    const maskFn = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0, (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+    const apply = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && maskFn[m](x, y)) mod[y][x] = !mod[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      for (let t = 0; t < 2; t++) for (let a = 0; a < size; a++) {
+        const gt = c => t ? mod[c][a] : mod[a][c]; let run = 1;
+        for (let c = 1; c <= size; c++) { if (c < size && gt(c) === gt(c - 1)) run++; else { if (run >= 5) p += 3 + run - 5; run = 1; } }
+        for (let c = 0; c + 11 <= size; c++) { const w = []; for (let q = 0; q < 11; q++) w.push(gt(c + q) ? 1 : 0); const s = w.join(''); if (s === '10111010000' || s === '00001011101') p += 40; }
+      }
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { if (mod[y][x]) dark++; if (x < size - 1 && y < size - 1 && mod[y][x] === mod[y][x + 1] && mod[y][x] === mod[y + 1][x] && mod[y][x] === mod[y + 1][x + 1]) p += 3; }
+      return p + (Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10;
+    };
+    let best = 0, bp = 1e9;
+    for (let m = 0; m < 8; m++) { apply(m); fmt(m); const p = penalty(); if (p < bp) { bp = p; best = m; } apply(m); }
+    apply(best); fmt(best);
+    return mod;
+  };
+})();
+function qrSvg(text, px) {
+  const m = QRG(text); if (!m) return '';
+  const n = m.length, q = 4; let d = '';
+  m.forEach((row, y) => row.forEach((v, x) => { if (v) d += `M${x + q} ${y + q}h1v1h-1z`; }));
+  return `<svg viewBox="0 0 ${n + q * 2} ${n + q * 2}" width="${px || 240}" height="${px || 240}" shape-rendering="crispEdges" style="background:#fff;border-radius:8px;max-width:100%"><path d="${d}" fill="#000"/></svg>`;
+}
+// ===== v92 part 2: QR join, spectator, party quiz, Trakt import =====
+function partyQrModal() {
+  if (!party.active || party.role !== 'host') return;
+  const base = getPartyUrl(); let spec = false;
+  const m = btModal('qrm', '');
+  const paint = () => {
+    const url = base + (spec ? '&spec=1' : '');
+    m.querySelector('.box').innerHTML = `<div class="hd"><h2 class="sec">📱 Join by QR code</h2><button id="qrx">✕</button></div><p class="meta">A friend scans this with their phone camera. It is drawn on your device, nothing is sent anywhere.</p><div style="text-align:center;margin:10px 0">${qrSvg(url, 260) || '<p class="meta">Link too long for a QR code.</p>'}</div><div class="acts" style="justify-content:center"><button id="qrp"${spec ? '' : ' style="border-color:var(--accent)"'}>🎬 Player</button><button id="qrs"${spec ? ' style="border-color:var(--accent)"' : ''}>👀 Spectator</button></div><p class="meta" style="text-align:center">${spec ? 'Spectators watch and read the chat but cannot chat, react or play games.' : 'Players can chat, react and play games with you.'}</p>`;
+    m.querySelector('#qrx').onclick = () => m.remove(); m.querySelector('#qrp').onclick = () => { spec = false; paint(); }; m.querySelector('#qrs').onclick = () => { spec = true; paint(); };
+  };
+  paint();
+}
+// ---- party quiz (host runs it, everybody answers on their own phone) ----
+let PQ = { id: null, host: false, qs: [], i: -1, ans: {}, scores: {}, names: {}, open: false, t0: 0, to: 0, cur: null, mine: null, tick: 0 };
+const pqBox = () => { let m = document.getElementById('pqm'); if (!m) { m = document.createElement('div'); m.id = 'pqm'; m.className = 'modal'; m.innerHTML = '<div class="box"></div>'; document.body.appendChild(m); } return m.querySelector('.box'); };
+const pqClose = () => { clearInterval(PQ.tick); clearTimeout(PQ.to); const m = document.getElementById('pqm'); if (m) m.remove(); };
+const pqBoard = (sc, nm) => Object.keys(sc).sort((a, b) => sc[b] - sc[a]).map((w, i) => `<div class="uirow" style="max-width:none"><span>${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(nm[w] || 'Player')}${w === hubMe ? ' (you)' : ''}</span><b>${sc[w]}</b></div>`).join('');
+async function pqHostStart() {
+  if (!party.active || party.role !== 'host') { alert('Start a Watch Party first: only the host can launch the party quiz.'); return; }
+  const box = pqBox(); box.innerHTML = '<p class="meta">Preparing the quiz…</p>';
+  let pool = []; try { const pg = 1 + Math.floor(Math.random() * 4), r = await Promise.all([api('/movie/popular', '&page=' + pg), api('/movie/top_rated', '&page=' + pg)]); pool = [...r[0].results, ...r[1].results]; } catch (e) {}
+  const seen = new Set(); pool = pool.filter(x => x.title && (x.overview || '').length > 60 && x.release_date && !isBlocked('movie', x.id) && !seen.has(x.id) && seen.add(x.id));
+  if (pool.length < 12) { pqClose(); alert('Could not load questions. Try again.'); return; }
+  const sh = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]), P = sh(pool), qs = [];
+  for (let i = 0; i < 8; i++) {
+    const m = P[i];
+    if (i % 2 === 0) { const wr = sh(P.slice(8)).slice(0, 3), opts = sh([m, ...wr]); qs.push({ q: 'Which film is this?\n“' + m.overview.slice(0, 190).replace(new RegExp(m.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '…') + (m.overview.length > 190 ? '…' : '') + '”', opts: opts.map(o => o.title), a: opts.indexOf(m) }); }
+    else { const y = +m.release_date.slice(0, 4), ys = new Set([y]); while (ys.size < 4) ys.add(y + Math.floor(Math.random() * 13) - 6); const opts = sh([...ys]); qs.push({ q: 'In which year was “' + m.title + '” released?', opts: opts.map(String), a: opts.indexOf(y) }); }
+  }
+  PQ = { id: Math.random().toString(36).slice(2, 8), host: true, qs, i: -1, ans: {}, scores: {}, names: {}, open: false, t0: 0, to: 0, cur: null, mine: null, tick: 0 };
+  const o = { op: 'pqstart', id: PQ.id, total: qs.length }; sendGame(o); pqMsg(o);
+  setTimeout(pqNext, 2500);
+}
+function pqNext() {
+  if (!PQ.host) return; PQ.i++;
+  if (PQ.i >= PQ.qs.length) { const o = { op: 'pqend', id: PQ.id, scores: PQ.scores, names: PQ.names }; sendGame(o); pqMsg(o); return; }
+  const q = PQ.qs[PQ.i]; PQ.ans = {}; PQ.open = true; PQ.t0 = Date.now();
+  const o = { op: 'pqq', id: PQ.id, n: PQ.i, total: PQ.qs.length, q: q.q, opts: q.opts, ms: 15000 }; sendGame(o); pqMsg(o);
+  clearTimeout(PQ.to); PQ.to = setTimeout(pqReveal, 15500);
+}
+function pqReveal() {
+  if (!PQ.host || !PQ.open) return; PQ.open = false; clearTimeout(PQ.to);
+  const q = PQ.qs[PQ.i];
+  Object.keys(PQ.ans).forEach(w => { const a = PQ.ans[w]; PQ.names[w] = a.name; PQ.scores[w] = (PQ.scores[w] || 0) + (a.i === q.a ? 100 + Math.max(0, Math.round(50 * (15000 - a.dt) / 15000)) : 0); });
+  const o = { op: 'pqr', id: PQ.id, n: PQ.i, a: q.a, scores: PQ.scores, names: PQ.names }; sendGame(o); pqMsg(o);
+  setTimeout(pqNext, 3500);
+}
+function pqAnswer(i) {
+  const c = PQ.cur; if (!c || PQ.mine !== null) return; PQ.mine = i;
+  const dt = Math.min(15000, Date.now() - c.t0), name = getUserProfile().name;
+  document.querySelectorAll('#pqm [data-i]').forEach(b => { b.disabled = true; if (+b.dataset.i === i) b.style.borderColor = 'var(--accent)'; });
+  if (PQ.host) { PQ.ans[hubMe] = { i, dt, name }; pqCheckAll(); }
+  else sendGame({ op: 'pqa', id: c.id, n: c.n, who: hubMe, name, i, dt });
+}
+function pqCheckAll() { const need = party.conns.filter(c => c.open && !c.spec).length + 1; if (Object.keys(PQ.ans).length >= need) setTimeout(pqReveal, 400); }
+function pqMsg(m) {
+  if (m.op === 'pqa') { if (PQ.host && PQ.open && m.id === PQ.id && m.n === PQ.i && !PQ.ans[m.who]) { PQ.ans[m.who] = { i: m.i, dt: Math.max(0, Math.min(15000, +m.dt || 15000)), name: String(m.name || 'Player').slice(0, 24) }; pqCheckAll(); } return; }
+  const box = pqBox();
+  if (m.op === 'pqstart') { if (!PQ.host) PQ = { id: m.id, host: false, qs: [], i: -1, ans: {}, scores: {}, names: {}, open: false, t0: 0, to: 0, cur: null, mine: null, tick: 0 }; box.innerHTML = `<div class="hd"><h2 class="sec">🧠 Party quiz</h2><button id="pqx">✕</button></div><p style="text-align:center;font-size:18px">Get ready… ${m.total} questions</p>`; box.querySelector('#pqx').onclick = pqClose; }
+  else if (m.op === 'pqq') {
+    PQ.cur = { id: m.id, n: m.n, t0: Date.now(), ms: m.ms }; PQ.mine = null; clearInterval(PQ.tick);
+    const spec = party.spec;
+    box.innerHTML = `<div class="hd"><h2 class="sec">🧠 Question ${m.n + 1}/${m.total}</h2><button id="pqx">✕</button></div><div style="height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0"><i id="pqbar" style="display:block;height:100%;width:100%;background:var(--accent)"></i></div><p style="text-align:center;font-size:17px;white-space:pre-line">${esc(m.q)}</p><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${m.opts.map((o, i) => `<button data-i="${i}" style="min-height:56px"${spec ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div><p class="meta" style="text-align:center">${spec ? '👀 Spectating' : ''}</p>`;
+    box.querySelector('#pqx').onclick = pqClose; box.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => pqAnswer(+b.dataset.i); });
+    PQ.tick = setInterval(() => { const bar = document.getElementById('pqbar'); if (!bar) return clearInterval(PQ.tick); bar.style.width = Math.max(0, 100 - 100 * (Date.now() - PQ.cur.t0) / PQ.cur.ms) + '%'; }, 100);
+  } else if (m.op === 'pqr') {
+    clearInterval(PQ.tick);
+    box.querySelectorAll('[data-i]').forEach(b => { b.disabled = true; b.style.borderColor = +b.dataset.i === m.a ? '#2ecc71' : (+b.dataset.i === PQ.mine ? '#e74c3c' : ''); });
+    box.insertAdjacentHTML('beforeend', `<div style="margin-top:10px">${pqBoard(m.scores || {}, m.names || {})}</div>`);
+  } else if (m.op === 'pqend') {
+    clearInterval(PQ.tick); const sc = m.scores || {}, w = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0];
+    box.innerHTML = `<div class="hd"><h2 class="sec">🏆 Final scores</h2><button id="pqx">✕</button></div>${w ? `<p style="text-align:center;font-size:18px">${esc((m.names || {})[w] || 'Player')} wins!</p>` : ''}${pqBoard(sc, m.names || {})}`; box.querySelector('#pqx').onclick = pqClose; if (w === hubMe) triggerConfetti();
+  }
+}
+// ---- Trakt / JSON import (watched history, ratings) ----
+async function importTraktJson(file) {
+  const say = t => { const e = document.getElementById('csvstat'); if (e) e.textContent = t; };
+  let j; try { j = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); } catch (e) { return say('This is not a valid JSON file.'); }
+  if (!Array.isArray(j)) j = Array.isArray(j.items) ? j.items : [];
+  const items = []; j.forEach(x => { const mv = x.movie, sh = x.show, o = mv || sh || x; const id = o && o.ids && o.ids.tmdb; if (id) items.push({ type: sh ? 'tv' : (mv ? 'movie' : (x.type === 'show' || x.type === 'tv' ? 'tv' : 'movie')), id: +id, name: o.title || o.name || '', rating: +x.rating || 0 }); });
+  if (!items.length) return say('No TMDB ids found. Use a Trakt export (watched or ratings, JSON).');
+  const mr = getMR(), done = new Set(lsGet('done')); let n = 0;
+  items.forEach(x => { if (isBlocked(x.type, x.id)) return; if (x.type === 'movie') { done.add('movie/' + x.id); n++; } if (x.rating) mr[x.type + '/' + x.id] = Math.max(1, Math.min(5, Math.round(x.rating / 2))); });
+  lsSet('done', [...done]); try { localStorage.setItem('myrate', JSON.stringify(mr)); } catch (e) {}
+  const hist = lsGet('hist'), recent = items.slice(0, 60).filter(x => !hist.some(h => same(h, x.type, x.id)));
+  const rs = await Promise.allSettled(recent.map(x => api(`/${x.type}/${x.id}`)));
+  rs.forEach((r, i) => { if (r.status === 'fulfilled' && r.value.poster_path) hist.push({ type: recent[i].type, id: recent[i].id, name: r.value.title || r.value.name, poster: r.value.poster_path }); });
+  lsSet('hist', hist.slice(0, 80));
+  say(`Imported ${items.length} titles: ${n} movies marked as watched, ratings converted to 5 stars.`);
+}
+// ===== Owner key file + signed friend invites =====
+let OWNER_S = null;
+const b64e = b => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(b)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const ownerKdf = async (pass, salt, it) => { const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); };
+function askSecret(title, twice) {
+  return new Promise(res => {
+    const st = 'width:100%;margin:6px 0;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)';
+    const m = btModal('askm', `<div class="hd"><h2 class="sec">${esc(title)}</h2><button id="askx">✕</button></div><input id="askp" type="password" autocomplete="off" placeholder="Passphrase" style="${st}">${twice ? `<input id="askp2" type="password" autocomplete="off" placeholder="Repeat the passphrase" style="${st}">` : ''}<div class="acts"><button id="asko">OK</button></div>`);
+    const done = v => { m.remove(); res(v); };
+    m.querySelector('#askx').onclick = () => done(null);
+    m.querySelector('#asko').onclick = () => { const a = m.querySelector('#askp').value; if (twice && a !== m.querySelector('#askp2').value) { alert('The two passphrases are different.'); return; } done(a || null); };
+    setTimeout(() => { const i = m.querySelector('#askp'); if (i) i.focus(); }, 60);
+  });
+}
+function ownerSecretModal(title, intro) {
+  const m = btModal('ownsecm', `<div class="hd"><h2 class="sec">${esc(title)}</h2><button id="osx">✕</button></div><p class="meta">${intro}</p><input id="osv" readonly value="${b64e(OWNER_S)}" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-family:monospace;font-size:12px"><div class="acts" style="margin-top:8px"><button id="osc">📋 Copy</button></div><p class="meta">In Cloudflare: your Worker → Settings → Variables and Secrets → add a secret named <b>ACCESS_SECRET</b> with this value. Keep it private: it is what allows invites to be created.</p>`);
+  m.querySelector('#osx').onclick = () => m.remove();
+  m.querySelector('#osc').onclick = async ev => { try { await navigator.clipboard.writeText(b64e(OWNER_S)); ev.target.textContent = '✓ Copied'; } catch (e) { m.querySelector('#osv').select(); } };
+}
+async function ownerCreateKey() {
+  if (!(window.crypto && crypto.subtle)) { alert('Secure crypto is not available here (needs https).'); return; }
+  const p = await askSecret('Choose a passphrase for your key file', true); if (!p) return;
+  const S = crypto.getRandomValues(new Uint8Array(32)), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), it = 250000;
+  const k = await ownerKdf(p, salt, it), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ s: b64e(S) })));
+  const file = JSON.stringify({ app: 'screenroom-owner', v: 1, it, salt: b64e(salt), iv: b64e(iv), ct: b64e(ct) });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([file], { type: 'application/octet-stream' })); a.download = 'screenroom-owner.key'; document.body.appendChild(a); a.click(); a.remove();
+  OWNER_S = S; ownerSecretModal('🔑 Key file created', 'Your encrypted key file was downloaded: keep it somewhere safe (a backup too). Without it and its passphrase nobody can create invites, and you cannot either.');
+  if (activeView.kind === 'settings') setTimeout(reView, 0);
+}
+function ownerUnlock() {
+  if (!(window.crypto && crypto.subtle)) { alert('Secure crypto is not available here (needs https).'); return; }
+  const inp = document.createElement('input'); inp.type = 'file';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    let o; try { o = JSON.parse(await f.text()); } catch (e) { alert('That is not a Screenroom key file.'); return; }
+    if (!o || o.app !== 'screenroom-owner') { alert('That is not a Screenroom key file.'); return; }
+    const p = await askSecret('Passphrase of your key file'); if (!p) return;
+    try { const k = await ownerKdf(p, b64d(o.salt), o.it), pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.iv) }, k, b64d(o.ct)); OWNER_S = b64d(JSON.parse(new TextDecoder().decode(pt)).s); reView(); } catch (e) { alert('Wrong passphrase.'); }
+  };
+  inp.click();
+}
+async function ownerInvite() {
+  if (!OWNER_S) return;
+  const name = (prompt('Who is this invite for? (a name, only you see it)') || '').trim().slice(0, 24); if (!name) return;
+  const days = parseInt(prompt('Valid for how many days? (0 = never expires)', '30'), 10), e = days > 0 ? Math.floor(Date.now() / 1000) + days * 86400 : 0;
+  const id = b64e(crypto.getRandomValues(new Uint8Array(5))), pl = b64e(new TextEncoder().encode(JSON.stringify({ n: name, i: id, e })));
+  const hk = await crypto.subtle.importKey('raw', OWNER_S, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), sig = await crypto.subtle.sign('HMAC', hk, new TextEncoder().encode('v1.' + pl));
+  const tok = 'v1.' + pl + '.' + b64e(sig), px = proxyUrl(), link = location.origin + location.pathname + '?invite=' + encodeURIComponent(tok) + (px ? '&px=' + encodeURIComponent(px) : '');
+  const inv = lsGet('sr_invites'); inv.unshift({ i: id, n: name, e, t: Date.now() }); lsSet('sr_invites', inv.slice(0, 50));
+  const m = btModal('invm', `<div class="hd"><h2 class="sec">🔗 Invite for ${esc(name)}</h2><button id="ivx">✕</button></div><p class="meta">Send this link to ${esc(name)}. They open it once and Screenroom works for them, no account or key. ${e ? 'Valid until ' + new Date(e * 1000).toLocaleDateString() + '.' : 'It does not expire.'}</p><textarea id="ivl" readonly rows="4" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:12px">${esc(link)}</textarea><div class="acts" style="margin-top:8px"><button id="ivc">📋 Copy</button><button id="ivs">📤 Share</button></div><div style="text-align:center;margin-top:10px">${qrSvg(link, 220)}</div><p class="meta">To cancel this invite later, add its id <b>${id}</b> to the REVOKED secret in Cloudflare (comma separated).</p>`);
+  m.querySelector('#ivx').onclick = () => m.remove();
+  m.querySelector('#ivc').onclick = async ev => { try { await navigator.clipboard.writeText(link); ev.target.textContent = '✓ Copied'; } catch (x) { m.querySelector('#ivl').select(); } };
+  m.querySelector('#ivs').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Screenroom', url: link }); else { await navigator.clipboard.writeText(link); } } catch (x) {} };
+  if (activeView.kind === 'settings') setTimeout(reView, 0);
+}
+function ownerSection() {
+  const un = !!OWNER_S, inv = lsGet('sr_invites');
+  return `<div class="row"><h2 class="sec">🔑 Owner key</h2><p class="meta">${un ? 'Unlocked until you close the app. You can create invite links for your friends.' : 'Unlock your private key file to create invite links for friends. Nobody without the file and its passphrase can.'}</p><div class="bk">${un ? '<button id="owninv">🔗 Create friend invite</button><button id="ownsec">Show Cloudflare secret</button><button id="ownlock">Lock</button>' : '<button id="ownun">🔓 Unlock with key file</button><button id="ownmk">Create a key file</button>'}</div>${un && inv.length ? '<p class="meta" style="margin-top:10px">Invites you made:</p>' + inv.slice(0, 10).map(x => `<p class="meta" style="margin:2px 0">• ${esc(x.n)} · ${x.e ? 'until ' + new Date(x.e * 1000).toLocaleDateString() : 'no expiry'} · id <code>${esc(x.i)}</code></p>`).join('') : ''}</div>`;
+}
 function statsDashboard() {
   const cw = getCW();
   const fav = lsGet('fav');
@@ -6485,7 +6726,7 @@ function settingsPanes() {
     <div class="acts" style="margin-top:12px"><button id="nw_refresh">Refresh now</button><button id="nw_clear">Clear saved news</button></div>
     <p id="nw_status" class="meta setmsg"></p>${msg}
     <p class="meta" style="font-size:12px">Articles come from the sites’ public RSS feeds through a free public RSS converter (rss2json, then allorigins as a backup), so those services can see which feed you read. The release radar and your series use TMDB only. News is kept for 30 minutes.</p></div>`;
-  const data = discordSection + profilesSection() + syncSection() + spotifySection() + `<div class="row"><h2 class="sec">Backup & Key Management</h2>
+  const data = discordSection + profilesSection() + syncSection() + spotifySection() + ownerSection() + `<div class="row"><h2 class="sec">Backup & Key Management</h2>
     ${isSharedKey ? `<div style="background:rgba(255,180,50,0.12);border:1px solid rgba(255,180,50,0.45);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:#ffd080;line-height:1.45">
       ⚠️ <b>Warning — Shared Temporary Key Active:</b> You are currently using the shared temporary TMDB API key. Because this key is shared across temporary/Discord sessions, it may hit rate limits. It is strongly recommended to replace it with your own personal key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">themoviedb.org</a>.
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
@@ -6736,6 +6977,7 @@ function bindBackup() {
     try { localStorage.setItem('theme_code', JSON.stringify(t)); localStorage.setItem('preset', 'custom'); localStorage.setItem('theme', 'dark'); } catch (e) {}
     applyPreset('custom');
   };
+  [['ownmk', ownerCreateKey], ['ownun', ownerUnlock], ['owninv', ownerInvite], ['ownsec', () => ownerSecretModal('🔑 Cloudflare secret', 'Your ACCESS_SECRET (what the server uses to check invites).')], ['ownlock', () => { OWNER_S = null; reView(); }]].forEach(([i, f]) => { const b = document.getElementById(i); if (b) b.onclick = f; });
   const thg = document.getElementById('thgal'); if (thg) thg.onclick = themeGallery;
   const wps = document.getElementById('wpset'); if (wps) wps.onclick = pickWallpaper;
   const wpc = document.getElementById('wpclr'); if (wpc) wpc.onclick = () => { try { localStorage.removeItem('wallpaper'); } catch (e) {} applyWallpaper(); };
@@ -6858,7 +7100,7 @@ function listView() {
     <select id="lfsort"><option value="added"${listSort==='added'?' selected':''}>Date added</option><option value="alpha"${listSort==='alpha'?' selected':''}>Alphabetical</option><option value="rating"${listSort==='rating'?' selected':''}>Rating</option><option value="release"${listSort==='release'?' selected':''}>Release date</option><option value="mine"${listSort==='mine'?' selected':''}>My rating</option></select>
     <select id="lfstat"><option value="all"${listStatus==='all'?' selected':''}>All</option><option value="unwatched"${listStatus==='unwatched'?' selected':''}>Unwatched</option><option value="done"${listStatus==='done'?' selected':''}>Completed</option></select>
     <select id="lftag"><option value="all">Any tag</option>${TAGS.filter(t => t[0]).map(t => `<option value="${t[0]}"${listTag === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
-    <details class="tools"><summary>⋯ Tools</summary><div class="toolsin"><button id="csvexp">⬇ CSV</button><button id="csvimp">⬆ Import CSV</button><button id="hidew">${localStorage.getItem('hidew') === '1' ? '🙈 Hiding watched on Home' : '👁 Show watched on Home'}</button><input id="csvfile" type="file" accept=".csv,text/csv" hidden><button id="wrapbtn">🎁 My Wrapped</button><button id="listimg">🖼 Share list image</button><button id="yirbtn">🎞 Year in review</button><button id="sagabtn">🎬 Sagas</button><button id="listlnk">🔗 Share list link</button><button id="smartbtn">🧠 Smart lists</button><button id="marlbtn">🗓 Marathon</button><button id="radbtn">📡 Genre radar</button><button id="moodjbtn">📝 Mood journal</button><button id="bingobtn">🎯 Bingo</button><button id="pickrnd">🎲 Pick for me</button><span id="csvstat" class="meta"></span></div></details>
+    <details class="tools"><summary>⋯ Tools</summary><div class="toolsin"><button id="csvexp">⬇ CSV</button><button id="csvimp">⬆ Import CSV</button><button id="hidew">${localStorage.getItem('hidew') === '1' ? '🙈 Hiding watched on Home' : '👁 Show watched on Home'}</button><input id="csvfile" type="file" accept=".csv,text/csv" hidden><button id="wrapbtn">🎁 My Wrapped</button><button id="listimg">🖼 Share list image</button><button id="yirbtn">🎞 Year in review</button><button id="sagabtn">🎬 Sagas</button><button id="listlnk">🔗 Share list link</button><button id="smartbtn">🧠 Smart lists</button><button id="traktbtn">⬆ Trakt JSON</button><input id="traktfile" type="file" accept=".json,application/json" hidden><button id="marlbtn">🗓 Marathon</button><button id="radbtn">📡 Genre radar</button><button id="moodjbtn">📝 Mood journal</button><button id="bingobtn">🎯 Bingo</button><button id="pickrnd">🎲 Pick for me</button><span id="csvstat" class="meta"></span></div></details>
   </div>`;
 
   const filterList = l => {
@@ -6901,6 +7143,7 @@ function listView() {
   if (wrapbtn) wrapbtn.onclick = showWrapped;
   const yb = document.getElementById('yirbtn'); if (yb) yb.onclick = showYearReview;
   const sgb = document.getElementById('sagabtn'); if (sgb) sgb.onclick = showSagas;
+  const trb = document.getElementById('traktbtn'), trf = document.getElementById('traktfile'); if (trb && trf) { trb.onclick = () => trf.click(); trf.onchange = () => { if (trf.files[0]) importTraktJson(trf.files[0]); }; }
   [['marlbtn', marathonFromList], ['radbtn', genreRadar], ['moodjbtn', moodJournal], ['bingobtn', bingoView]].forEach(([i, f]) => { const b = document.getElementById(i); if (b) b.onclick = f; });
   const llb = document.getElementById('listlnk'); if (llb) llb.onclick = shareListLink;
   const smb = document.getElementById('smartbtn'); if (smb) smb.onclick = smartEditor;
@@ -7699,6 +7942,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '93', c: ['No more TMDB key for your friends. The shared demo key was removed by TMDB, so the app can now talk to TMDB through a small free server link (a Cloudflare Worker, file tmdb-proxy-worker.js) that holds one key for everybody. Access is protected: you unlock a private encrypted key file (Settings > Account & data > Owner key) and create an invite link per friend, with an expiry date. Friends just open their link once and it works, no signup or code to type. Codes typed by hand still work too. Your own TMDB key still works and is used first if you add one.'] },
+  { v: '92', c: ['Watch Party: new 📱 QR button for the host. Friends scan it with their phone camera to join, as a player or as a 👀 spectator (spectators watch and read the chat but cannot chat, react or play). The QR code is drawn on your device, nothing is sent to a website. New 🧠 Party quiz in Games: the host starts it, everyone answers 8 questions on their own phone with a timer and live scores. My list tools: ⬆ Trakt JSON imports a Trakt export (watched movies, ratings converted to 5 stars).'] },
   { v: '91', c: ['Big batch. Home: 🎂 Born today row (actors and directors with a birthday today). Upcoming: 🎞 Trailer playlist (play trailers one after another). Movies tab: new age-rating filter (up to G / PG / PG-13 / R). 🗓 Marathon planner (from the Watch tree or My list): pick films, a start time and breaks, get a schedule with end time and a calendar file. My list tools: 📡 Genre radar (a chart of your tastes), 📝 Mood journal (tap 😊 Mood on a title, one emoji and a line) and 🎯 monthly Bingo with 9 squares that change every month. Games: new 🏷 Tagline & Cast quiz with a leaderboard. Settings > Appearance: 🖼 Theme gallery and a custom Wallpaper. Gamepad: with a controller connected you can now move around menus with the D-pad / stick, A to select and B to go back (not inside games). Everything is also in the Ctrl+K command palette.'] },
   { v: '90', c: ['New 🌳 Watch tree: on a title page, tap Watch tree to see everything you should watch before it, drawn as a family tree (boxes joined by arrows, like a crafting tree). It works for the whole MCU (X-Men and Fantastic Four titles included) and, for any other film that belongs to a saga, shows the earlier films in order. Mark each box ✓ as you watch, see your progress and a Next: button. Avengers: Doomsday has an Essential view with the 15 titles Marvel recommends and a full tree with every film and series that leads to it. Tap a box to light up its arrows, pinch or use − ＋ / Fit to zoom, and use Full screen for the biggest view. While Doomsday is close, Home also shows a banner that opens its tree.'] },
   { v: '89', c: ['More player sources, built for French and subtitles: Frembed (VF / VOSTFR, two entries with different domains), Vidsrc (French subtitles when the app is in French), VidLink, VidFast, Videasy, VidKing, VidCore, Vidsrc.cc, Embed.su, VidRift (anime), AutoEmbed, MoviesAPI and a Custom source for any player URL ({type} {id} {s} {e} {lang}). New 🔁 Next source button and a 🩺 Test button (under ⋯ More) that checks which sources your network can reach, marks them ✅ / ❌ and picks a working domain. Animation titles get a 🇫🇷 Anime-Sama ↗ button (it opens the site, it cannot play inside Screenroom). New: Time-of-day picks row on Home, a text font choice in Settings > Appearance, and a 🐞 Report a problem button in Settings > About that copies your version and source status.'] },
@@ -7943,7 +8188,7 @@ loadBlocked().then(async () => {
     if (!key && partyRoom) key = '5d0979bf39cd11dbb4d24177b8b4b76c';
     if (key) {
       watch(mType, mId, { s: +(mS || 1), e: +(mE || 1), t: Math.max(0, +qp.get('t') || 0) }).then(() => {
-        if (partyRoom) joinWatchParty(partyRoom);
+        if (partyRoom) joinWatchParty(partyRoom, qp.get('spec') === '1');
       });
       return;
     }
