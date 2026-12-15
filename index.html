@@ -389,7 +389,7 @@ body.hc{font-size:18px}body.hc .meta,body.hc small{color:var(--text)!important;f
 <p class="attr">This product uses the TMDB API but is not endorsed or certified by TMDB. <span id="contact"></span></p>
 
 <script>
-const APP_VERSION = '93';
+const APP_VERSION = '94';
 const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const q = document.getElementById('q');
@@ -2899,6 +2899,7 @@ async function homeExtras() {
   dailyInit(hero0, hh0);
   wtBanner(hero0, hh0);
   bornInit(hero0, hh0);
+  trackerInit(hero0, hh0);
   nightsInit(hero0, hh0);
   friendsRateInit(hero0, hh0);
   backupNudge();
@@ -3131,6 +3132,8 @@ const FONTS = { sys: '', serif: 'Georgia,"Times New Roman",serif', round: 'ui-ro
 function applyFont() { let f = 'sys'; try { f = localStorage.getItem('font_pref') || 'sys'; } catch (e) {} document.body.style.fontFamily = FONTS[f] || ''; }
 applyFont();
 applyWallpaper();
+applyNightDim();
+applyContentSize();
 
 function updateFavicon(isPlaying) {
   const icon = document.getElementById('favicon');
@@ -3484,12 +3487,13 @@ function updatePartyUI() {
 
   if (!party.active) {
     bar.classList.remove('active');
-    bar.innerHTML = `<button id="startparty" class="party-btn">🎉 Watch with Friends (Create Discord Link)</button><span class="meta" style="margin:0;font-size:13px">P2P sync + live chat</span><label class="meta" style="margin:0;font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="partyfixed"${localStorage.getItem('party_fixed') === '1' ? ' checked' : ''}> Persistent room (same link every time)</label><button id="partynew" type="button" title="Make a new room link" style="padding:5px 8px;font-size:12px">↻ New link</button>${profileHtml}`;
+    bar.innerHTML = `<button id="startparty" class="party-btn" title="Share a link, everyone watches in sync with a live chat">🎉 Watch with friends</button><button id="partytog" type="button" title="Party options and your profile" style="padding:6px 10px">⚙</button><div id="partyx" style="display:none;width:100%"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="meta" style="margin:0;font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="partyfixed"${localStorage.getItem('party_fixed') === '1' ? ' checked' : ''}> Persistent room (same link every time)</label><button id="partynew" type="button" title="Make a new room link" style="padding:5px 8px;font-size:12px">↻ New link</button>${profileHtml}</div></div>`;
     bindProfileControls();
     if (chatBox) { chatBox.style.display = 'none'; chatBox.classList.remove('t-open'); }
     updateTheaterChatBtn();
     const sp = document.getElementById('startparty');
     if (sp) sp.onclick = () => startWatchParty();
+    const ptg = document.getElementById('partytog'); if (ptg) ptg.onclick = () => { const x = document.getElementById('partyx'); x.style.display = x.style.display === 'none' ? 'block' : 'none'; };
     const pfx = document.getElementById('partyfixed'); if (pfx) pfx.onchange = () => { try { localStorage.setItem('party_fixed', pfx.checked ? '1' : '0'); } catch (e) {} };
     const pnw = document.getElementById('partynew'); if (pnw) pnw.onclick = () => { try { localStorage.removeItem('party_room_id'); } catch (e) {} pnw.textContent = '✓ New link'; };
     return;
@@ -3952,12 +3956,13 @@ async function home(fromBack = false) {
     if (tab === 'all') { await homeView(); return; }
     const mt = tab === 'movie' || tab === 'tv';
     const gp = (mt && !genres[tab]) ? api(`/genre/${tab}/list`).then(r => r.genres).catch(() => []) : null;
-    const filtered = mt && (filt.genre || filt.year || filt.sort !== 'popular' || filt.minVote || filt.minRating || (tab === 'movie' && filt.maxRt) || filt.dec || (tab === 'movie' && filt.cert));
+    const filtered = mt && (filt.genre || filt.year || filt.sort !== 'popular' || filt.minVote || filt.minRating || (tab === 'movie' && filt.maxRt) || filt.dec || (tab === 'movie' && filt.cert) || filt.country);
     const sorts = { popular: 'popularity.desc', top: 'vote_average.desc', new: tab === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc' };
     let pr = '&sort_by=' + sorts[filt.sort] + '&vote_count.gte=' + (filt.minVote || (filt.sort === 'top' ? 300 : filt.sort === 'new' ? 5 : 20));
     if (filt.minRating) pr += '&vote_average.gte=' + filt.minRating;
     if (filt.maxRt && tab === 'movie') pr += '&with_runtime.gte=40&with_runtime.lte=' + filt.maxRt;
     if (filt.cert && tab === 'movie') pr += '&certification_country=US&certification.lte=' + encodeURIComponent(filt.cert);
+    if (filt.country) pr += '&with_origin_country=' + encodeURIComponent(filt.country);
     if (filt.dec) pr += (tab === 'movie' ? '&primary_release_date.gte=' : '&first_air_date.gte=') + filt.dec + '-01-01' + (tab === 'movie' ? '&primary_release_date.lte=' : '&first_air_date.lte=') + (+filt.dec + 9) + '-12-31';
     if (filt.sort === 'new') pr += (tab === 'movie' ? '&primary_release_date.lte=' : '&first_air_date.lte=') + new Date().toISOString().slice(0, 10);
     if (filt.genre) pr += '&with_genres=' + filt.genre;
@@ -4079,7 +4084,8 @@ function filterBar() {
     <select id="fdec" aria-label="Decade"><option value="">Any decade</option>${[1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(v => `<option value="${v}"${String(filt.dec) === String(v) ? ' selected' : ''}>${v}s</option>`).join('')}</select>
     ${tab === 'movie' ? `<select id="frt" aria-label="Length"><option value="">Any length</option>${[[90, 'Under 90 min'], [120, 'Under 2 h'], [150, 'Under 2 h 30']].map(([v, n]) => `<option value="${v}"${String(filt.maxRt) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}
     ${tab === 'movie' ? `<select id="fcert" aria-label="Age rating"><option value="">Any age rating</option>${['G', 'PG', 'PG-13', 'R'].map(v => `<option value="${v}"${filt.cert === v ? ' selected' : ''}>Up to ${v}</option>`).join('')}</select>` : ''}
-    ${filt.genre || filt.year || filt.sort !== 'popular' || filt.minRating || filt.maxRt || filt.dec || filt.cert ? '<button id="fc">Clear</button>' : ''}${filt.genre ? `<button id="fpin">${isPinned(tab, filt.genre) ? '★ Pinned' : '☆ Pin to Home'}</button>` : ''}</div>`;
+    <select id="fcountry" aria-label="Country"><option value="">All countries</option>${[['FR', 'France'], ['MA', 'Morocco'], ['US', 'USA'], ['GB', 'UK'], ['KR', 'Korea'], ['JP', 'Japan'], ['IN', 'India'], ['ES', 'Spain'], ['IT', 'Italy'], ['DE', 'Germany'], ['BR', 'Brazil'], ['TR', 'Turkey'], ['EG', 'Egypt']].map(([v, n]) => `<option value="${v}"${filt.country === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+    ${filt.genre || filt.year || filt.sort !== 'popular' || filt.minRating || filt.maxRt || filt.dec || filt.cert || filt.country ? '<button id="fc">Clear</button>' : ''}${filt.genre ? `<button id="fpin">${isPinned(tab, filt.genre) ? '★ Pinned' : '☆ Pin to Home'}</button>` : ''}</div>`;
 }
 
 function bindFilters() {
@@ -4090,6 +4096,7 @@ function bindFilters() {
   const mr = document.getElementById('fminrating');
   if (mr) mr.onchange = ev => { filt.minRating = ev.target.value.trim(); home(); };
   const rtS = document.getElementById('frt'); if (rtS) rtS.onchange = ev => { filt.maxRt = ev.target.value; home(); };
+  const cnS = document.getElementById('fcountry'); if (cnS) cnS.onchange = ev => { filt.country = ev.target.value; home(); };
   const ctS = document.getElementById('fcert'); if (ctS) ctS.onchange = ev => { filt.cert = ev.target.value; home(); };
   const dcS = document.getElementById('fdec'); if (dcS) dcS.onchange = ev => { filt.dec = ev.target.value; home(); };
   const pn = document.getElementById('fpin');
@@ -5076,7 +5083,7 @@ function openPalette() {
   if (document.getElementById('palm')) return;
   const cmds = [['\uD83C\uDFE0 Home', () => goTab('all')], ['\uD83C\uDFAC Movies', () => goTab('movie')], ['\uD83D\uDCFA Series', () => goTab('tv')], ['\uD83D\uDCC5 Upcoming', () => goTab('upcoming')], ['\u2661 My list', () => goTab('list')], ['\uD83C\uDFAE Games', () => goTab('games')],
     ['\u2699 Settings', () => openSettings('general')], ['\uD83D\uDDD3 Weekly calendar of new episodes', () => { pushHistoryState(); calWeek = 0; calendarView(); }], ['\uD83C\uDFB2 Surprise me', () => surprise()], ['\uD83E\uDDED What should I watch?', whatQuiz], ['\uD83C\uDFB5 Music', () => openMusic()], ['\u2753 Keyboard shortcuts', showShortcutsModal]]
-    .concat([['🗓 Marathon planner', marathonFromList], ['📡 Genre radar', genreRadar], ['📝 Mood journal', moodJournal], ['🎯 Monthly bingo', bingoView], ['🎞 Trailer playlist', trailerPlaylist], ['🖼 Theme gallery', themeGallery]])
+    .concat([['🗓 Marathon planner', marathonFromList], ['📅 Doomsday planner', wtPlanDoom], ['🩺 Health check', healthPage], ['📡 Genre radar', genreRadar], ['📝 Mood journal', moodJournal], ['🎯 Monthly bingo', bingoView], ['🎞 Trailer playlist', trailerPlaylist], ['🖼 Theme gallery', themeGallery]])
     .concat(Object.keys(CHAL_G).map(g => ['\uD83C\uDFAE Play ' + CHAL_G[g], () => goGame(g)])).concat([['\uD83D\uDD24 Play Daily word', () => goGame('wordle')]]);
   const m = document.createElement('div'); m.id = 'palm'; m.className = 'modal'; m.style.alignItems = 'flex-start'; m.onclick = e => { if (e.target === m) m.remove(); };
   m.innerHTML = '<div class="box" style="margin-top:8vh"><input id="palq" placeholder="Type a command\u2026" autocomplete="off" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px"><div id="pall" style="margin-top:8px"></div></div>';
@@ -5903,7 +5910,7 @@ async function wtResolve(k) {
 function wtStyle() {
   if (document.getElementById('wtstyle')) return;
   const s = document.createElement('style'); s.id = 'wtstyle';
-  s.textContent = '.wtbox{margin-top:8px}.wttools{display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap}.wttools button{padding:6px 12px;min-width:38px}.wtwrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);height:calc(100vh - 400px);height:calc(100dvh - 400px);min-height:340px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.wtbox.fs{position:fixed;inset:0;z-index:260;background:var(--bg);display:flex;flex-direction:column;margin:0;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}.wtbox.fs .wtwrap{flex:1;height:auto;min-height:0}.wtz{position:relative}.wtin{position:absolute;left:0;top:0;transform-origin:0 0}.wtin svg{position:absolute;left:0;top:0;pointer-events:none}.wte{fill:none;stroke-width:2;opacity:.6;stroke-linecap:round;transition:opacity .15s}.wte.hl{stroke-width:4;opacity:1}.wte.dim{opacity:.08}.wtn{position:absolute;width:176px;height:78px;display:flex;gap:8px;align-items:center;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:6px;cursor:pointer;box-sizing:border-box;overflow:hidden;transition:opacity .15s}.wtn img{width:44px;height:64px;object-fit:cover;border-radius:5px;background:#222a39;flex:none}.wtn b{font-size:12px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-right:14px}.wtn small{display:block;color:var(--muted);font-size:11px}.wtn.w{border-color:#2ecc71}.wtn.o{border-style:dashed}.wtn.t{border-color:var(--accent)}.wtn.sel{box-shadow:0 0 0 3px var(--accent)}.wtn.dim{opacity:.22}.wtck{position:absolute;top:3px;right:3px;width:24px;height:24px;padding:0;border-radius:50%;font-size:12px;line-height:1}.wtck.on{background:#2ecc71;color:#fff;border-color:#2ecc71}.wtn:focus-visible{outline:3px solid var(--accent)}';
+  s.textContent = '.wtbox{margin-top:8px;position:relative}.wttools{display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap}.wttools button{padding:6px 12px;min-width:38px}.wtwrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);height:calc(100vh - 330px);height:calc(100dvh - 330px);min-height:340px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.wtbox.fs{position:fixed;inset:0;z-index:260;background:var(--bg);display:flex;flex-direction:column;margin:0;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}.wtbox.fs .wtwrap{flex:1;height:auto;min-height:0}.wtz{position:relative}.wtin{position:absolute;left:0;top:0;transform-origin:0 0}.wtin svg{position:absolute;left:0;top:0;pointer-events:none}.wte{fill:none;stroke-width:2;opacity:.6;stroke-linecap:round;transition:opacity .15s}.wte.hl{stroke-width:4;opacity:1}.wte.dim{opacity:.08}.wtn{position:absolute;width:176px;height:78px;display:flex;gap:8px;align-items:center;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:6px;cursor:pointer;box-sizing:border-box;overflow:hidden;transition:opacity .15s}.wtn img{width:44px;height:64px;object-fit:cover;border-radius:5px;background:#222a39;flex:none}.wtn b{font-size:12px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-right:14px}.wtn small{display:block;color:var(--muted);font-size:11px}.wtn.w{border-color:#2ecc71}.wtn.o{border-style:dashed}.wtn.t{border-color:var(--accent)}.wtn.sel{box-shadow:0 0 0 3px var(--accent)}.wtn.dim{opacity:.22}.wtck{position:absolute;top:3px;right:3px;width:24px;height:24px;padding:0;border-radius:50%;font-size:12px;line-height:1}.wtck.on{background:#2ecc71;color:#fff;border-color:#2ecc71}.wtn:focus-visible{outline:3px solid var(--accent)}#wtsel{position:absolute;left:6px;right:6px;bottom:6px;z-index:6}#wtsel .nextup{margin:0!important;box-shadow:0 4px 16px rgba(0,0,0,.45)}.wtbox.fs #wtsel{bottom:calc(14px + env(safe-area-inset-bottom))}';
   document.head.appendChild(s);
 }
 async function wtreeView(type, id, fromBack, full) {
@@ -5961,9 +5968,11 @@ async function wtreeView(type, id, fromBack, full) {
   });
   const nodes = V.map(k => { const n = info[k], p = pos[k], dn2 = n.id && isDone(n.type, n.id); return `<div class="wtn${dn2 ? ' w' : ''}${n.opt ? ' o' : ''}${k === target ? ' t' : ''}" tabindex="0" data-k="${k}" style="left:${p.x}px;top:${p.y}px">${n.poster ? `<img loading="lazy" src="${IMG}w92${n.poster}" alt="">` : '<img alt="">'}<div><b dir="auto">${esc(n.name)}</b><small>${n.y || ''}${n.type === 'tv' ? ' · Series' : ''}${n.opt ? ' · optional' : ''}</small></div>${n.id && k !== target ? `<button class="wtck${dn2 ? ' on' : ''}" aria-label="Mark as watched">✓</button>` : ''}</div>`; }).join('');
   const togg = k0 ? `<button id="wttog">${k0 === 'doom' ? (full ? 'Essential 15 only' : 'Show the full tree') : (full ? 'Hide optional' : 'Show optional')}</button>` : '';
-  app.innerHTML = `<div class="hd"><h2 class="sec">🌳 Before ${esc(title)}</h2><span>${togg} <button id="wtclr" title="Wrong poster or title on a box? Reset the saved matches">↺</button></span></div><p class="meta" id="wtprog"></p><div id="wtnext"></div><div class="wtbox" id="wtbox"><div class="wttools"><button id="wtzo" aria-label="Zoom out">−</button><button id="wtzi" aria-label="Zoom in">＋</button><button id="wtfit">Fit</button><button id="wtfs">⤢ Full screen</button><button id="wtmar">🗓 Marathon</button><span class="meta" id="wtzv" style="margin:0"></span></div><div id="wtsel"></div><div class="wtwrap" id="wtwrap"><div class="wtz" id="wtz"><div class="wtin" id="wtin" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${svg}</svg>${nodes}</div></div></div></div><p class="meta" style="font-size:12px;margin-top:8px">Tap a box to follow its arrows (they light up), tap ✓ to mark it watched. Pinch or use − ＋ to zoom. Dashed = optional. ${k0 === 'doom' ? 'Essential = the 15 titles Marvel recommends before Doomsday (Dec 18, 2026).' : k0 ? 'Arrows show which film sets up which. This is my own reading of the story links, not an official chain.' : 'Films of the same saga, in release order.'}</p>`;
+  app.innerHTML = `<div class="hd"><h2 class="sec">🌳 Before ${esc(title)}</h2><span>${togg} <button id="wtclr" title="Wrong poster or title on a box? Reset the saved matches">↺</button></span></div><p class="meta" id="wtprog"></p><div id="wtnext"></div><div class="wtbox" id="wtbox"><div class="wttools"><button id="wtzo" aria-label="Zoom out">−</button><button id="wtzi" aria-label="Zoom in">＋</button><button id="wtfit">Fit</button><button id="wtfs" title="Full screen">⤢</button><button id="wtmar" title="Marathon planner">🗓</button><button id="wtplan" title="Watch plan until the release">📅</button><span class="meta" id="wtzv" style="margin:0"></span></div><div id="wtsel"></div><div class="wtwrap" id="wtwrap"><div class="wtz" id="wtz"><div class="wtin" id="wtin" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${svg}</svg>${nodes}</div></div></div></div><p class="meta" style="font-size:12px;margin-top:8px">Tap a box to follow its arrows (they light up), tap ✓ to mark it watched. Pinch or use − ＋ to zoom. Dashed = optional. ${k0 === 'doom' ? 'Essential = the 15 titles Marvel recommends before Doomsday (Dec 18, 2026).' : k0 ? 'Arrows show which film sets up which. This is my own reading of the story links, not an official chain.' : 'Films of the same saga, in release order.'}</p>`;
   // zoom
   const wrap = document.getElementById('wtwrap'), wz = document.getElementById('wtz'), win = document.getElementById('wtin'), box = document.getElementById('wtbox'); let sc = 1;
+  const sizeWrap = () => { if (!box.classList.contains('fs')) wrap.style.height = Math.max(300, innerHeight - wrap.getBoundingClientRect().top - 92) + 'px'; };
+  sizeWrap();
   const apply = (ns, fx, fy) => { ns = Math.max(0.25, Math.min(2.2, ns)); const ax = (wrap.scrollLeft + fx) / sc, ay = (wrap.scrollTop + fy) / sc; sc = ns; win.style.transform = `scale(${sc})`; wz.style.width = W * sc + 'px'; wz.style.height = H * sc + 'px'; wrap.scrollLeft = ax * sc - fx; wrap.scrollTop = ay * sc - fy; document.getElementById('wtzv').textContent = Math.round(sc * 100) + '%'; };
   const fit = () => { apply(Math.min(1, (wrap.clientWidth - 8) / W, (wrap.clientHeight - 8) / H), 0, 0); wrap.scrollLeft = 0; wrap.scrollTop = 0; };
   apply(Math.max(0.5, Math.min(1, (wrap.clientWidth - 8) / W)), 0, 0);
@@ -5971,8 +5980,9 @@ async function wtreeView(type, id, fromBack, full) {
   document.getElementById('wtzi').onclick = () => { const m = mid(); apply(sc * 1.25, m[0], m[1]); };
   document.getElementById('wtzo').onclick = () => { const m = mid(); apply(sc / 1.25, m[0], m[1]); };
   document.getElementById('wtfit').onclick = fit;
+  document.getElementById('wtplan').onclick = () => openPlanner(V.filter(k => k !== target && !info[k].opt && info[k].id && !isDone(info[k].type, info[k].id)).sort((a, b) => lv[a] - lv[b] || info[a].y - info[b].y).map(k => ({ id: info[k].id, name: info[k].name, type: info[k].type })), 'Plan before ' + title, d.release_date || d.first_air_date || '');
   document.getElementById('wtmar').onclick = () => openMarathon(V.filter(k => !info[k].opt && info[k].id && (k === target || !isDone(info[k].type, info[k].id))).sort((a, b) => lv[a] - lv[b] || info[a].y - info[b].y).map(k => ({ id: info[k].id, name: info[k].name, type: info[k].type })), 'Unwatched films up to ' + title + ' (series are not included)');
-  document.getElementById('wtfs').onclick = ev => { const on = box.classList.toggle('fs'); ev.currentTarget.textContent = on ? '✕ Close' : '⤢ Full screen'; };
+  document.getElementById('wtfs').onclick = ev => { const on = box.classList.toggle('fs'); ev.currentTarget.textContent = on ? '✕ Close' : '⤢'; if (on) wrap.style.height = ''; else sizeWrap(); };
   let pd = 0, ps = 1; const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   wrap.addEventListener('touchstart', e => { if (e.touches.length === 2) { pd = dist(e.touches); ps = sc; } }, { passive: true });
   wrap.addEventListener('touchmove', e => { if (e.touches.length === 2 && pd) { e.preventDefault(); const t = e.touches, r = wrap.getBoundingClientRect(); apply(ps * dist(t) / pd, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top); } }, { passive: false });
@@ -5984,7 +5994,9 @@ async function wtreeView(type, id, fromBack, full) {
     document.getElementById('wtprog').textContent = `${done.length}/${need.length} watched` + (need.length && done.length === need.length ? ' · ✅ you are ready!' : '');
     document.getElementById('wtnext').innerHTML = nx ? `<div class="nextup"><span>Next: <b>${esc(info[nx].name)}</b> (${info[nx].y})</span><button id="wtgo">▶ Watch</button></div>` : '';
     const g = document.getElementById('wtgo'); if (g) g.onclick = () => watch(info[nx].type, info[nx].id);
+    sizeWrap();
   };
+  window.addEventListener('resize', sizeWrap);
   prog();
   // select a box: its arrows light up, everything else fades
   let selK = null;
@@ -6012,8 +6024,9 @@ function wtBanner(hero0, hh) {
   if (!hero0 || hh.indexOf('wtbanner') >= 0 || document.getElementById('wtbanner')) return;
   const days = Math.ceil((new Date('2026-12-18T00:00:00') - new Date()) / 86400000);
   if (days < -14 || days > 90) return;
-  hero0.insertAdjacentHTML('afterend', `<div class="nextup" id="wtbanner" style="margin-top:14px"><span>🌳 Avengers: Doomsday ${days > 0 ? 'is out in ' + days + ' day' + (days === 1 ? '' : 's') : 'is out'}. Are you ready?</span><button id="wtgo0">See what to watch</button></div>`);
+  hero0.insertAdjacentHTML('afterend', `<div class="nextup" id="wtbanner" style="margin-top:14px"><span>🌳 Avengers: Doomsday ${days > 0 ? 'is out in ' + days + ' day' + (days === 1 ? '' : 's') : 'is out'}. Are you ready?</span><button id="wtgo0">See what to watch</button><button id="wtplan0">📅 Plan</button></div>`);
   document.getElementById('wtgo0').onclick = async () => { try { const r = await wtResolve('doom'); if (r) wtreeView('movie', r.id); } catch (e) {} };
+  document.getElementById('wtplan0').onclick = wtPlanDoom;
 }
 
 // ===== v91: big batch (born today, trailer playlist, marathon, genre radar, mood journal, bingo, tagline & cast game, theme gallery, wallpaper, gamepad) =====
@@ -6424,6 +6437,117 @@ function ownerSection() {
   const un = !!OWNER_S, inv = lsGet('sr_invites');
   return `<div class="row"><h2 class="sec">🔑 Owner key</h2><p class="meta">${un ? 'Unlocked until you close the app. You can create invite links for your friends.' : 'Unlock your private key file to create invite links for friends. Nobody without the file and its passphrase can.'}</p><div class="bk">${un ? '<button id="owninv">🔗 Create friend invite</button><button id="ownsec">Show Cloudflare secret</button><button id="ownlock">Lock</button>' : '<button id="ownun">🔓 Unlock with key file</button><button id="ownmk">Create a key file</button>'}</div>${un && inv.length ? '<p class="meta" style="margin-top:10px">Invites you made:</p>' + inv.slice(0, 10).map(x => `<p class="meta" style="margin:2px 0">• ${esc(x.n)} · ${x.e ? 'until ' + new Date(x.e * 1000).toLocaleDateString() : 'no expiry'} · id <code>${esc(x.i)}</code></p>`).join('') : ''}</div>`;
 }
+// ===== v94: planner, source health + fallback, series tracker, comfort =====
+// ---- release planner ----
+async function wtItemsMinutes(list) {
+  const rs = await Promise.allSettled(list.map(x => api(`/${x.type}/${x.id}`))), out = [];
+  list.forEach((x, i) => {
+    const d = rs[i].status === 'fulfilled' ? rs[i].value : {};
+    if (x.type === 'movie') out.push({ ...x, min: d.runtime || 120 });
+    else { const rt = (d.episode_run_time && d.episode_run_time[0]) || 45, ss = (d.seasons || []).filter(s => s.season_number > 0 && s.episode_count > 0); if (!ss.length) out.push({ ...x, min: 8 * rt }); else ss.forEach(s => out.push({ ...x, name: x.name + ' · S' + s.season_number, min: s.episode_count * rt })); }
+  });
+  return out;
+}
+function wtOrder(V, E, yOf) { const lv = {}, L = x => lv[x] ?? (lv[x] = E[x].length ? 1 + Math.max(...E[x].map(L)) : 0); V.forEach(L); return V.slice().sort((a, b) => lv[a] - lv[b] || yOf(a) - yOf(b)); }
+async function openPlanner(list, title, relDate) {
+  const m = btModal('plnm', '<div class="hd"><h2 class="sec">📅 Watch plan</h2><button id="plx">✕</button></div><p class="meta">Loading runtimes…</p>');
+  m.querySelector('#plx').onclick = () => m.remove();
+  if (!list.length) { m.querySelector('.meta').textContent = 'Nothing left to plan: you have watched everything. 🎉'; return; }
+  const chunks = await wtItemsMinutes(list), tot = chunks.reduce((s, c) => s + c.min, 0);
+  const fmtD = d => d.getFullYear() + '-' + btPad(d.getMonth() + 1) + '-' + btPad(d.getDate()), today = new Date(); today.setHours(0, 0, 0, 0);
+  let dflt = new Date(Date.now() + 7 * 86400000); if (relDate) { const r = new Date(relDate + 'T00:00:00'); if (r > today) dflt = new Date(r.getTime() - 86400000); }
+  if (dflt < today) dflt = today;
+  m.querySelector('.box').innerHTML = `<div class="hd"><h2 class="sec">📅 Watch plan</h2><button id="plx">✕</button></div><p class="meta">${esc(title || '')}</p><div class="filters"><label class="meta">Finish by <input id="pld" type="date" value="${fmtD(dflt)}" min="${fmtD(today)}"></label></div><div id="pls" class="meta"></div><div id="plb"></div><div class="acts" style="margin-top:8px"><button id="plics">📅 Add to calendar (.ics)</button></div><p class="meta" style="font-size:12px">Series are counted by season and by their average episode length, so times are approximate. Titles stay in story order.</p>`;
+  m.querySelector('#plx').onclick = () => m.remove();
+  let plan = [];
+  const draw = () => {
+    const end = new Date((m.querySelector('#pld').value || fmtD(dflt)) + 'T00:00:00'), days = Math.max(1, Math.round((end - today) / 86400000) + 1), cap = Math.max(60, Math.ceil(tot / days / 15) * 15);
+    plan = Array.from({ length: days }, (_, i) => ({ d: new Date(today.getFullYear(), today.getMonth(), today.getDate() + i), items: [], min: 0 }));
+    let di = 0, left = tot; chunks.forEach(c => { while (di < days - 1 && plan[di].min && plan[di].min + c.min / 2 > (left + plan[di].min) / (days - di)) di++; plan[di].items.push(c); plan[di].min += c.min; left -= c.min; });
+    const used = plan.filter(p => p.items.length), peak = Math.max(...plan.map(p => p.min));
+    m.querySelector('#pls').textContent = `${Math.floor(tot / 60)}h${btPad(tot % 60)} to watch in ${days} day${days > 1 ? 's' : ''} · about ${Math.round(tot / days / 6) / 10}h a day` + (peak > 300 ? ' · ⚠️ some days are very long, pick a later date' : '');
+    m.querySelector('#plb').innerHTML = used.map(p => `<div class="pn"><h3>${p.d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${Math.floor(p.min / 60)}h${btPad(p.min % 60)}</h3><ul>${p.items.map(c => `<li>${esc(c.name)} <span class="meta">(${Math.floor(c.min / 60)}h${btPad(c.min % 60)})</span></li>`).join('')}</ul></div>`).join('');
+    plan = used;
+  };
+  draw(); m.querySelector('#pld').onchange = draw;
+  m.querySelector('#plics').onclick = () => {
+    const ds = d => d.getFullYear() + btPad(d.getMonth() + 1) + btPad(d.getDate());
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Screenroom//EN'].concat(plan.flatMap((p, i) => ['BEGIN:VEVENT', 'UID:sr-plan-' + Date.now() + '-' + i + '@screenroom', 'DTSTAMP:' + ds(new Date()) + 'T000000Z', 'DTSTART;VALUE=DATE:' + ds(p.d), 'DTEND;VALUE=DATE:' + ds(new Date(p.d.getFullYear(), p.d.getMonth(), p.d.getDate() + 1)), 'SUMMARY:Screenroom: ' + p.items.map(c => c.name).join(', ').replace(/[,;\n]/g, ' '), 'END:VEVENT'])).concat(['END:VCALENDAR']).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'screenroom-plan.ics'; document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+async function wtPlanDoom() {
+  const g = wtGraph('doom', false), rs = await Promise.all(g.V.map(k => wtResolve(k).catch(() => null))), res = {}; g.V.forEach((k, i) => { res[k] = rs[i]; });
+  const ord = wtOrder(g.V, g.E, k => wtMap[k].y).filter(k => k !== 'doom' && res[k] && !isDone(wtMap[k].type, res[k].id));
+  let rel = '2026-12-18'; try { if (res.doom) { const dm = await api('/movie/' + res.doom.id); if (dm.release_date) rel = dm.release_date; } } catch (e) {}
+  openPlanner(ord.map(k => ({ id: res[k].id, name: res[k].name, type: wtMap[k].type })), 'Ready for Avengers: Doomsday', rel);
+}
+// ---- sources: order, pins, health page, watchdog ----
+const provOrder = () => {
+  const hide = lsGet('prov_hide'), pin = lsGet('prov_pin'), ids = PROVS.map(p => p[0]).filter(x => x !== 'custom' && hide.indexOf(x) < 0), fr = String(lang).slice(0, 2) === 'fr' ? ['frembed', 'frembed2', 'vidsrcxyz'] : [];
+  return [...new Set([...pin.filter(x => ids.indexOf(x) >= 0), ...fr.filter(x => ids.indexOf(x) >= 0), ...ids])];
+};
+async function healthPage() {
+  const m = btModal('hlm', '<div class="hd"><h2 class="sec">🩺 Health check</h2><button id="hlx">✕</button></div><p class="meta">Testing sources, TMDB and storage…</p><div id="hlb"></div>');
+  m.querySelector('#hlx').onclick = () => m.remove();
+  let tm = ''; try { await api('/configuration'); } catch (e) { tm = e.message; }
+  let stg = true; try { localStorage.setItem('_hc', '1'); localStorage.removeItem('_hc'); } catch (e) { stg = false; }
+  const mode = proxyUrl() && (!key || key === SHARED_KEY) ? 'server link' + (accessCode() ? ' + access code' : ', NO access code') : (key && key !== SHARED_KEY ? 'your own TMDB key' : 'no key');
+  const oks = await probeProvs();
+  const draw = () => {
+    const pin = lsGet('prov_pin'), hide = lsGet('prov_hide'), ok = lsJ('prov_ok');
+    const rows = PROVS.filter(p => p[0] !== 'custom').map(p => `<div class="uirow" style="max-width:none"><span>${ok[p[0]] === 1 ? '✅' : ok[p[0]] === 0 ? '❌' : '❔'} ${esc(p[1])}${hide.indexOf(p[0]) >= 0 ? ' <small class="meta">(hidden)</small>' : ''}</span><span style="white-space:nowrap"><button data-pin="${p[0]}" title="Pin to the top">${pin.indexOf(p[0]) >= 0 ? '⭐' : '☆'}</button> <button data-hide="${p[0]}" title="Hide from the menu">${hide.indexOf(p[0]) >= 0 ? '👁' : '🙈'}</button> <button data-use="${p[0]}">Use</button></span></div>`).join('');
+    m.querySelector('#hlb').innerHTML = `<div class="uirow" style="max-width:none"><span>${tm ? '❌' : '✅'} TMDB (${esc(mode)})${tm ? '<br><small class="meta">' + esc(tm) + '</small>' : ''}</span></div><div class="uirow" style="max-width:none"><span>${stg ? '✅' : '❌'} Storage on this device</span></div><div class="uirow" style="max-width:none"><span>${typeof Peer !== 'undefined' ? '✅' : '❌'} Watch Party library</span></div><h3 style="margin:14px 0 4px">Player sources</h3><p class="meta">✅ = reachable from your network (not a promise it has your film). ⭐ pins a source to the top, 🙈 hides it.</p>${rows}<div class="acts" style="margin-top:10px"><button id="hlrun">↻ Test again</button><button id="hlcp">📋 Copy report</button></div>`;
+    m.querySelectorAll('[data-pin]').forEach(b => { b.onclick = () => { const l = lsGet('prov_pin'), i = l.indexOf(b.dataset.pin); if (i >= 0) l.splice(i, 1); else l.unshift(b.dataset.pin); lsSet('prov_pin', l); draw(); }; });
+    m.querySelectorAll('[data-hide]').forEach(b => { b.onclick = () => { const l = lsGet('prov_hide'), i = l.indexOf(b.dataset.hide); if (i >= 0) l.splice(i, 1); else l.push(b.dataset.hide); lsSet('prov_hide', l); draw(); }; });
+    m.querySelectorAll('[data-use]').forEach(b => { b.onclick = () => { playerProv = b.dataset.use; try { localStorage.setItem('player_prov', playerProv); } catch (e) {} b.textContent = '✓'; }; });
+    m.querySelector('#hlrun').onclick = () => { m.remove(); healthPage(); };
+    m.querySelector('#hlcp').onclick = async ev => { const o2 = lsJ('prov_ok'), t = ['Screenroom v' + APP_VERSION, navigator.userAgent, 'TMDB: ' + (tm || 'ok') + ' (' + mode + ')', 'storage: ' + (stg ? 'ok' : 'blocked'), 'party lib: ' + (typeof Peer !== 'undefined'), 'sources: ' + Object.keys(o2).map(k => k + (o2[k] ? ':ok' : ':down')).join(' ')].join('\n'); try { await navigator.clipboard.writeText(t); ev.target.textContent = '✓ Copied'; } catch (e) { prompt('Copy this report:', t); } };
+  };
+  m.querySelector('.meta').remove(); draw();
+}
+let wdT = 0;
+function armWatchdog() {
+  clearTimeout(wdT);
+  const f = document.getElementById('frame'), nb = document.getElementById('next'); if (!f || !nb || (party.active && party.role === 'guest')) return;
+  let loaded = false; f.addEventListener('load', () => { loaded = true; clearTimeout(wdT); }, { once: true });
+  const prov = playerProv;
+  wdT = setTimeout(async () => {
+    if (loaded || document.getElementById('frame') !== f || nb.innerHTML.trim()) return;
+    const reach = await probeHost(provHost(prov)); if (loaded || document.getElementById('frame') !== f || nb.innerHTML.trim()) return;
+    nb.innerHTML = `<div class="nextup"><span>${reach ? 'This source is slow to answer.' : 'This source cannot be reached from your network.'}</span><button id="wdn">Try next source</button><button id="wdk">Keep waiting</button></div>`;
+    document.getElementById('wdk').onclick = () => { nb.innerHTML = ''; };
+    document.getElementById('wdn').onclick = () => { nb.innerHTML = ''; const b = document.getElementById('nextprov'); if (b) b.click(); };
+  }, 9000);
+}
+// ---- next episodes row on Home ----
+async function trackerInit(hero0, hh) {
+  if (!hero0 || hh.indexOf('tracker') >= 0 || document.getElementById('trkrow')) return;
+  try {
+    const seen = new Set(), src = [...getCW().filter(x => x.type === 'tv'), ...lsGet('fav').filter(x => x.type === 'tv')].filter(x => !seen.has(String(x.id)) && seen.add(String(x.id)) && !isDone('tv', x.id) && !isBlocked('tv', x.id)).slice(0, 12);
+    const rs = await Promise.allSettled(src.map(x => api('/tv/' + x.id))), out = [], W = getW();
+    rs.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      const d = r.value, id = src[i].id, started = (W[id] || []).length || getCW().some(x => x.type === 'tv' && String(x.id) === String(id)); if (!started) return;
+      let nx = null; const ss = (d.seasons || []).filter(s => s.season_number > 0 && s.episode_count > 0).sort((a, b) => a.season_number - b.season_number);
+      for (let k = 0; k < ss.length && !nx; k++) for (let e = 1; e <= ss[k].episode_count && !nx; e++) if (!isW(id, ss[k].season_number, e)) nx = { s: ss[k].season_number, e };
+      const last = d.last_episode_to_air; if (!nx || (last && (nx.s > last.season_number || (nx.s === last.season_number && nx.e > last.episode_number)))) return;
+      if (d.poster_path) out.push({ id, name: d.name, poster: d.poster_path, s: nx.s, e: nx.e });
+    });
+    if (!out.length || document.getElementById('trkrow') || tab !== 'all' || activeView.kind !== 'home') return;
+    (document.getElementById('moods') || document.getElementById('newsrow') || hero0).insertAdjacentHTML('afterend', `<section class="row" id="trkrow"><div class="hd"><h2 class="sec">📺 Your next episodes</h2></div><div class="rail">${out.map(x => `<div class="card" tabindex="0" data-type="tv" data-id="${x.id}" data-s="${x.s}" data-e="${x.e}"><img loading="lazy" src="${IMG}w342${x.poster}" alt="${esc(x.name)}"><div>${esc(x.name)}<small>Next: S${x.s} E${x.e}</small></div></div>`).join('')}</div></section>`);
+    bindCards();
+  } catch (e) {}
+}
+// ---- comfort: night dim + content size ----
+function applyNightDim() {
+  let md = 'off'; try { md = localStorage.getItem('night_dim') || 'off'; } catch (e) {}
+  const h = new Date().getHours(), on = md === 'always' || (md === '22' && (h >= 22 || h < 6)); let el = document.getElementById('nightdim');
+  if (!on) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'nightdim'; el.style.cssText = 'position:fixed;inset:0;z-index:9990;pointer-events:none;background:rgba(255,150,60,.24);mix-blend-mode:multiply'; document.body.appendChild(el); }
+}
+function applyContentSize() { let z = 1; try { z = (+localStorage.getItem('ui_zoom') || 100) / 100; } catch (e) {} app.style.zoom = z === 1 ? '' : String(z); }
+setInterval(applyNightDim, 60000);
 function statsDashboard() {
   const cw = getCW();
   const fav = lsGet('fav');
@@ -6447,7 +6571,7 @@ const UI_BTNS = [
   ['noint', 'Not interested', 'more'], ['sleepbtn', 'Sleep timer', 'more'], ['postbtn', 'Poster (image link)', 'more'], ['customposterbtn', 'Custom poster (saved list)', 'more'],
   ['copylink', 'Copy deep link', 'more'], ['sandbtn', 'Embed test', 'more'], ['lnk_imdb', 'IMDb link', 'more'], ['lnk_rt', 'Rotten Tomatoes link', 'more'], ['lnk_tmdb', 'TMDB link', 'more'], ['nightbtn', 'Plan a movie night', 'more'], ['cmpbtn', 'Compare with another title', 'more'], ['sndbtn', 'Soundtrack search', 'show'], ['provtest', 'Source test (🩺)', 'more'], ['wtreebtn', 'Watch tree (🌳)', 'show'], ['moodbtn', 'Mood log (😊)', 'more'], ['nextprov', 'Next source', 'show']
 ];
-const HOME_ROWS = [['pins', 'Pinned titles'], ['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['tod', 'Time-of-day picks'], ['wtbanner', 'Road to Doomsday banner'], ['born', 'Born today'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
+const HOME_ROWS = [['pins', 'Pinned titles'], ['follow', 'People you follow'], ['because', 'Because you watched…'], ['gems', 'Hidden gems'], ['tod', 'Time-of-day picks'], ['wtbanner', 'Road to Doomsday banner'], ['born', 'Born today'], ['tracker', 'Your next episodes'], ['nights', 'Movie nights'], ['frate', 'Friends rated'], ['news', 'News & release radar'], ['picked', 'Picked for you'], ['moods', 'Mood buttons'], ['daily', 'Daily challenge'], ['day', 'Trending today'], ['week', 'Trending this week'], ['now', 'In theaters now'], ['ps', 'Popular series'], ['pm', 'Popular movies'], ['tm', 'Top rated movies'], ['ts', 'Top rated series']];
 const NEWS_SRC = [
   ['radar', '\uD83C\uDFAC Release radar', 'Upcoming movies and their release dates (from TMDB)', ''],
   ['eps', '\uD83D\uDCFA My series', 'Next episode dates for the series in your list (from TMDB)', ''],
@@ -6675,6 +6799,8 @@ function settingsPanes() {
     </div>
     <p class="meta" style="margin-top:12px">Wallpaper</p>
     <div class="theme-opts" style="flex-wrap:wrap"><button id="wpset">🖼 Choose image</button><button id="wpclr">Remove</button><label class="meta">Brightness <input type="range" id="wpop" min="5" max="80" value="${Math.round((+localStorage.getItem('wp_op') || 0.3) * 100)}"></label></div>
+    <p class="meta" style="margin-top:12px">Comfort</p>
+    <div class="theme-opts" style="flex-wrap:wrap;align-items:center;gap:14px"><label class="meta">Night dim <select id="nightsel"><option value="off">Off</option><option value="22">After 22:00</option><option value="always">Always</option></select></label><label class="meta">Content size <input type="range" id="zoomsl" min="80" max="140" value="${+localStorage.getItem('ui_zoom') || 100}"></label></div>
     <p class="meta" style="margin-top:12px">Custom colors</p>
     <div class="theme-opts" style="flex-wrap:wrap;align-items:center;gap:12px">
       <label class="meta">Accent <input type="color" id="cacc" value="${getCT().accent || '#ff7a45'}"></label>
@@ -6746,6 +6872,7 @@ function settingsPanes() {
       <button id="pnbtn">Patch notes</button>
       <button id="keysheet">Shortcuts ?</button>
       <button id="reportbtn">🐞 Report a problem</button>
+      <button id="healthbtn">🩺 Health check</button>
     </div>
     <div style="margin-top:24px;text-align:center"><button id="trolladmin" class="troll-admin">Admin Panel v2.7 (Internal)</button></div>${msg}</div>`;
   return { general, look, ui, news, data, about };
@@ -6924,6 +7051,7 @@ function bindBackup() {
 
   const fsel = document.getElementById('fontsel');
   if (fsel) fsel.onchange = () => { try { localStorage.setItem('font_pref', fsel.value); } catch (e) {} applyFont(); };
+  const hbn = document.getElementById('healthbtn'); if (hbn) hbn.onclick = healthPage;
   const rpb = document.getElementById('reportbtn');
   if (rpb) rpb.onclick = async () => {
     const o = lsJ('prov_ok'), txt = ['Screenroom v' + APP_VERSION, navigator.userAgent, 'lang ' + lang + ', source ' + playerProv, 'sources ok: ' + Object.keys(o).map(k => k + (o[k] ? ':ok' : ':down')).join(' '), 'party: ' + (party.active ? party.role : 'no'), 'page: ' + location.hash].join('\n');
@@ -6981,6 +7109,8 @@ function bindBackup() {
   const thg = document.getElementById('thgal'); if (thg) thg.onclick = themeGallery;
   const wps = document.getElementById('wpset'); if (wps) wps.onclick = pickWallpaper;
   const wpc = document.getElementById('wpclr'); if (wpc) wpc.onclick = () => { try { localStorage.removeItem('wallpaper'); } catch (e) {} applyWallpaper(); };
+  const nsl = document.getElementById('nightsel'); if (nsl) { nsl.value = localStorage.getItem('night_dim') || 'off'; nsl.onchange = () => { try { localStorage.setItem('night_dim', nsl.value); } catch (e) {} applyNightDim(); }; }
+  const zsl = document.getElementById('zoomsl'); if (zsl) zsl.oninput = () => { try { localStorage.setItem('ui_zoom', zsl.value); } catch (e) {} applyContentSize(); };
   const wpo = document.getElementById('wpop'); if (wpo) wpo.oninput = () => { try { localStorage.setItem('wp_op', (wpo.value / 100).toFixed(2)); } catch (e) {} applyWallpaper(); };
   const trand = document.getElementById('tprand');
   if (trand) trand.onclick = () => { const ks = Object.keys(THEMES).filter(k => k !== 'default'); document.querySelector(`.tpre[data-p="${ks[Math.floor(Math.random() * ks.length)]}"]`).click(); };
@@ -7299,7 +7429,7 @@ const PROV_HOSTS = {
 const lsJ = k => { try { const o = JSON.parse(localStorage.getItem(k) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
 const provHost = id => (lsJ('prov_host')[id]) || (PROV_HOSTS[id] || [''])[0];
 function isProv(x) { return PROVS.some(p => p[0] === x); }
-const provOptions = cur => { const ok = lsJ('prov_ok'); return PROVS.map(p => `<option value="${p[0]}"${cur === p[0] ? ' selected' : ''}>${ok[p[0]] === 1 ? '✅ ' : ok[p[0]] === 0 ? '❌ ' : ''}${esc(p[1])}</option>`).join(''); };
+const provOptions = cur => { const ok = lsJ('prov_ok'), hide = lsGet('prov_hide'), pin = lsGet('prov_pin'), l = PROVS.filter(p => hide.indexOf(p[0]) < 0 || p[0] === cur); l.sort((x, y) => (pin.indexOf(y[0]) >= 0 ? 1 : 0) - (pin.indexOf(x[0]) >= 0 ? 1 : 0)); return l.map(p => `<option value="${p[0]}"${cur === p[0] ? ' selected' : ''}>${pin.indexOf(p[0]) >= 0 ? '⭐ ' : ''}${ok[p[0]] === 1 ? '✅ ' : ok[p[0]] === 0 ? '❌ ' : ''}${esc(p[1])}</option>`).join(''); };
 function probeHost(h) {
   return new Promise(res => {
     const c = new AbortController(), t = setTimeout(() => { try { c.abort(); } catch (e) {} res(false); }, 6000);
@@ -7517,9 +7647,11 @@ async function watch(type, id, res = {}, fromBack = false) {
       try { localStorage.setItem('player_prov', playerProv); const pm = getProvMap(); pm[current.type + '/' + current.id] = playerProv; localStorage.setItem('provmap', JSON.stringify(pm)); } catch (e) {}
       const pt = party.active && party.role === 'host' ? Math.floor(party.lastTime || 0) : 0;
       document.getElementById('frame').src = getEmbedUrl(playerProv, current.type, current.id, current.s, current.e, pt);
+      armWatchdog();
       if (party.active && party.role === 'host') { party.lastTimeAt = 0; broadcastPartyState(true, true); partyCountdown(pt); }
     };
 
+    armWatchdog();
     document.getElementById('provtest').onclick = async ev => {
       const b = ev.currentTarget; b.disabled = true; b.textContent = '🩺 Testing…';
       const o = await probeProvs(), ps = document.getElementById('provsel');
@@ -7529,7 +7661,7 @@ async function watch(type, id, res = {}, fromBack = false) {
     };
     document.getElementById('nextprov').onclick = () => {
       const ps = document.getElementById('provsel'); if (!ps) return;
-      const bad = lsJ('prov_ok'); let ids = PROVS.map(x => x[0]).filter(x => x !== 'custom' && bad[x] !== 0); if (!ids.length) ids = PROVS.map(x => x[0]).filter(x => x !== 'custom'); const i = ids.indexOf(ps.value);
+      const bad = lsJ('prov_ok'); let ids = provOrder().filter(x => bad[x] !== 0); if (!ids.length) ids = provOrder(); const i = ids.indexOf(ps.value);
       ps.value = ids[(i + 1) % ids.length]; ps.onchange({ target: ps });
     };
     document.getElementById('copylink').onclick = async ev => {
@@ -7705,6 +7837,8 @@ async function loadPersonCredits(pid, fromBack = false) {
     render(personFilter === 'all' ? items : items.filter(i => i.media_type === personFilter), `Films and shows with ${pinfo.name}`, false);
     app.insertAdjacentHTML('afterbegin', `<div class="pfbar">${[['all', 'All'], ['movie', 'Movies'], ['tv', 'TV Shows']].map(([f, l]) => `<button data-f="${f}" class="${personFilter === f ? 'on' : ''}">${l}</button>`).join('')}</div>`);
     app.querySelectorAll('.pfbar button').forEach(b => b.onclick = () => { personFilter = b.dataset.f; loadPersonCredits(pid, true); });
+    app.insertAdjacentHTML('afterbegin', '<div class="acts"><button id="pmar">🗓 Marathon of their best-known films</button></div>');
+    document.getElementById('pmar').onclick = () => { const l = (creds.cast || []).filter(x => x.media_type === 'movie' && x.poster_path && x.release_date).sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 6).sort((a, b) => a.release_date.localeCompare(b.release_date)); openMarathon(l.map(x => ({ id: x.id, name: x.title, type: 'movie' })), 'Best-known films with ' + pinfo.name); };
     app.insertAdjacentHTML('afterbegin', '<div style="margin:0 0 10px"><button id="pfollow"></button></div>');
     { const pf = { id: +pid, name: pinfo.name }, fb = document.getElementById('pfollow'), isF = () => lsGet('follow').some(x => x.id === pf.id), pt = () => { fb.textContent = isF() ? '\u2605 Following' : '\u2606 Follow'; };
       pt(); fb.onclick = () => { const l = lsGet('follow'); lsSet('follow', isF() ? l.filter(x => x.id !== pf.id) : [pf, ...l].slice(0, 12)); pt(); }; }
@@ -7942,6 +8076,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.epc'); if (a && !e.target.closest('button')) a.classList.toggle('rev');
 });
 const PATCHNOTES = [
+  { v: '94', c: ['Big batch. 📅 Watch plan: from a Watch tree (or the Doomsday banner on Home) pick a finish date and get a day-by-day plan of what is left to watch, with a calendar file. 🩺 Health check (Settings > About, or the palette): tests TMDB, storage and every player source, lets you pin ⭐ the sources you like and hide 🙈 the dead ones, and copies a report. If a player does not answer after about 9 seconds, the app offers the next source (French ones first when the app is in French). Home: 📺 Your next episodes row for series you started. Movies and Series tabs: new country filter (France, Morocco, Korea, Japan…). Actor pages: 🗓 marathon of their best-known films. Settings > Appearance > Comfort: Night dim (warm and darker after 22:00) and Content size.'] },
   { v: '93', c: ['No more TMDB key for your friends. The shared demo key was removed by TMDB, so the app can now talk to TMDB through a small free server link (a Cloudflare Worker, file tmdb-proxy-worker.js) that holds one key for everybody. Access is protected: you unlock a private encrypted key file (Settings > Account & data > Owner key) and create an invite link per friend, with an expiry date. Friends just open their link once and it works, no signup or code to type. Codes typed by hand still work too. Your own TMDB key still works and is used first if you add one.'] },
   { v: '92', c: ['Watch Party: new 📱 QR button for the host. Friends scan it with their phone camera to join, as a player or as a 👀 spectator (spectators watch and read the chat but cannot chat, react or play). The QR code is drawn on your device, nothing is sent to a website. New 🧠 Party quiz in Games: the host starts it, everyone answers 8 questions on their own phone with a timer and live scores. My list tools: ⬆ Trakt JSON imports a Trakt export (watched movies, ratings converted to 5 stars).'] },
   { v: '91', c: ['Big batch. Home: 🎂 Born today row (actors and directors with a birthday today). Upcoming: 🎞 Trailer playlist (play trailers one after another). Movies tab: new age-rating filter (up to G / PG / PG-13 / R). 🗓 Marathon planner (from the Watch tree or My list): pick films, a start time and breaks, get a schedule with end time and a calendar file. My list tools: 📡 Genre radar (a chart of your tastes), 📝 Mood journal (tap 😊 Mood on a title, one emoji and a line) and 🎯 monthly Bingo with 9 squares that change every month. Games: new 🏷 Tagline & Cast quiz with a leaderboard. Settings > Appearance: 🖼 Theme gallery and a custom Wallpaper. Gamepad: with a controller connected you can now move around menus with the D-pad / stick, A to select and B to go back (not inside games). Everything is also in the Ctrl+K command palette.'] },
